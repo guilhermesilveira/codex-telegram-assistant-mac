@@ -202,3 +202,50 @@ struct AuthorizationPolicy {
         return pairingEnabled ? .pairingCandidate : .rejected
     }
 }
+
+struct BotHelpContent {
+    static func isHelpRequest(_ text: String) -> Bool {
+        let normalized = text.folding(
+            options: [.diacriticInsensitive, .caseInsensitive],
+            locale: Locale(identifier: "pt_BR")
+        )
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .trimmingCharacters(in: CharacterSet(charactersIn: "?!."))
+        return [
+            "/help", "/ajuda", "help", "ajuda", "como usar",
+            "como funciona", "o que voce faz", "quais sao suas funcoes"
+        ].contains(normalized)
+    }
+
+    static func message(for user: AuthorizedUser) -> String {
+        let calendarStatus: String
+        if user.calendarGrants.isEmpty {
+            calendarStatus = """
+            Google Calendar ainda não está habilitado para você. O administrador pode compartilhar calendários com a service account no Google e liberar cada um como leitura ou leitura/escrita no aplicativo do Mac.
+            """
+        } else {
+            let calendars = user.calendarGrants
+                .map { "• \($0.displayName): \($0.access.title)" }
+                .joined(separator: "\n")
+            calendarStatus = """
+            Seus calendários configurados:
+            \(calendars)
+            Você pode perguntar pela agenda em linguagem natural. Criações e exclusões sempre exigem uma confirmação separada.
+            """
+        }
+        return """
+        Posso pesquisar informações, responder texto ou áudio e trabalhar somente nas pastas que o administrador liberou para sua conta do Telegram.
+
+        Também há suporte a Google Calendar:
+        \(calendarStatus)
+
+        Exemplos:
+        • “Pesquise informações sobre…”
+        • “Leia o documento anexado e resuma.”
+        • “Quais são meus compromissos amanhã?”
+        • “Marque Dentista amanhã às 14h no calendário Pessoal.”
+
+        Use /calendarios para ver os calendários liberados para você.
+        """
+    }
+}

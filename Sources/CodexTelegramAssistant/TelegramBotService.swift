@@ -278,6 +278,14 @@ actor TelegramBotService {
                 return
             }
 
+            if BotHelpContent.isHelpRequest(prompt) {
+                try await api.sendMessage(
+                    chatID: message.chatID,
+                    text: BotHelpContent.message(for: user)
+                )
+                return
+            }
+
             if await handleCalendarRequest(
                 prompt,
                 user: user,

@@ -16,7 +16,8 @@ enum DirectSecurityTests {
         try await testSpeechAuthorizationIsRequestedOnce()
         try testLegacyUserConfigurationDefaultsCalendarGrants()
         try testCalendarIntentParsing()
-        print("12 security and behavior checks passed")
+        try testHelpExplainsCalendarSetup()
+        print("13 security and behavior checks passed")
     }
 
     private static func testAuthorization() throws {
@@ -227,6 +228,16 @@ enum DirectSecurityTests {
             CalendarIntentInterpreter.mightContainCalendarIntent("Marque uma reunião amanhã"),
             "calendar heuristic must recognize natural Portuguese"
         )
+    }
+
+    private static func testHelpExplainsCalendarSetup() throws {
+        try expect(BotHelpContent.isHelpRequest("/help"), "Telegram /help must be recognized")
+        try expect(BotHelpContent.isHelpRequest("O que você faz?"), "natural help request must be recognized")
+        try expect(!BotHelpContent.isHelpRequest("Me ajuda a revisar este texto"), "ordinary tasks must not be intercepted as help")
+        let user = AuthorizedUser(displayName: "Gui", telegramUserID: "1")
+        let message = BotHelpContent.message(for: user)
+        try expect(message.contains("Google Calendar"), "help must advertise Google Calendar")
+        try expect(message.contains("leitura ou leitura/escrita"), "help must explain calendar permissions")
     }
 
     private static func expect(
