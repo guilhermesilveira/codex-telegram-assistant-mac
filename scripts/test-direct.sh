@@ -13,6 +13,7 @@ core_sources=(
   "$project_dir/Sources/CodexTelegramAssistant/CodexRunner.swift"
   "$project_dir/Sources/CodexTelegramAssistant/CodexModelCatalog.swift"
   "$project_dir/Sources/CodexTelegramAssistant/ConversationStore.swift"
+  "$project_dir/Sources/CodexTelegramAssistant/SpeechTranscriber.swift"
 )
 
 swiftc \
@@ -23,6 +24,7 @@ swiftc \
   -enable-testing \
   -module-name CodexTelegramAssistant \
   "${core_sources[@]}" \
+  -framework Speech \
   -emit-module-path "$test_dir/CodexTelegramAssistant.swiftmodule" \
   -o "$test_dir/libCodexTelegramAssistant.dylib"
 

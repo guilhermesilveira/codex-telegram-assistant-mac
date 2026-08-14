@@ -24,9 +24,10 @@ enum SpeechTranscriberError: LocalizedError {
 final class SpeechTranscriber {
     private let lock = NSLock()
     private var tasks: [UUID: SFSpeechRecognitionTask] = [:]
+    private let authorizationGate = SpeechAuthorizationGate()
 
     func transcribe(fileURL: URL) async throws -> String {
-        let status = await requestAuthorization()
+        let status = await authorizationGate.resolve()
         guard status == .authorized else {
             throw SpeechTranscriberError.permissionDenied
         }
@@ -64,18 +65,57 @@ final class SpeechTranscriber {
         }
     }
 
-    private func requestAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
+    private func removeTask(_ id: UUID) {
+        lock.lock()
+        tasks.removeValue(forKey: id)
+        lock.unlock()
+    }
+}
+
+actor SpeechAuthorizationGate {
+    typealias StatusProvider = () -> SFSpeechRecognizerAuthorizationStatus
+    typealias AuthorizationRequester = () async -> SFSpeechRecognizerAuthorizationStatus
+
+    private let statusProvider: StatusProvider
+    private let authorizationRequester: AuthorizationRequester
+    private var pendingRequest: Task<SFSpeechRecognizerAuthorizationStatus, Never>?
+    private var resolvedRequestStatus: SFSpeechRecognizerAuthorizationStatus?
+
+    init(
+        statusProvider: @escaping StatusProvider = {
+            SFSpeechRecognizer.authorizationStatus()
+        },
+        authorizationRequester: @escaping AuthorizationRequester = {
+            await SpeechAuthorizationGate.requestSystemAuthorization()
+        }
+    ) {
+        self.statusProvider = statusProvider
+        self.authorizationRequester = authorizationRequester
+    }
+
+    func resolve() async -> SFSpeechRecognizerAuthorizationStatus {
+        let current = statusProvider()
+        guard current == .notDetermined else { return current }
+        if let resolvedRequestStatus { return resolvedRequestStatus }
+
+        if let pendingRequest {
+            return await pendingRequest.value
+        }
+        let requester = authorizationRequester
+        let request = Task { await requester() }
+        pendingRequest = request
+        let status = await request.value
+        pendingRequest = nil
+        resolvedRequestStatus = status
+        return status
+    }
+
+    private static func requestSystemAuthorization() async -> SFSpeechRecognizerAuthorizationStatus {
         await withCheckedContinuation { continuation in
             SFSpeechRecognizer.requestAuthorization { status in
                 continuation.resume(returning: status)
             }
         }
-    }
-
-    private func removeTask(_ id: UUID) {
-        lock.lock()
-        tasks.removeValue(forKey: id)
-        lock.unlock()
     }
 }
 

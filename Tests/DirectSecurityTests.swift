@@ -1,4 +1,5 @@
 import Foundation
+import Speech
 @testable import CodexTelegramAssistant
 
 @main
@@ -12,7 +13,8 @@ enum DirectSecurityTests {
         try testModelCatalogParsing()
         try testPromptIncludesConversationHistory()
         try await testConversationMemoryLimitAndClear()
-        print("9 security and behavior checks passed")
+        try await testSpeechAuthorizationIsRequestedOnce()
+        print("10 security and behavior checks passed")
     }
 
     private static func testAuthorization() throws {
@@ -181,6 +183,27 @@ enum DirectSecurityTests {
         try expect(clearedHistory.isEmpty, "clear conversation must remove all turns")
     }
 
+    private static func testSpeechAuthorizationIsRequestedOnce() async throws {
+        let counter = InvocationCounter()
+        let gate = SpeechAuthorizationGate(
+            statusProvider: { .notDetermined },
+            authorizationRequester: {
+                await counter.increment()
+                try? await Task.sleep(nanoseconds: 25_000_000)
+                return .authorized
+            }
+        )
+        async let first = gate.resolve()
+        async let second = gate.resolve()
+        let statuses = await [first, second, gate.resolve()]
+        try expect(
+            statuses.allSatisfy { $0 == .authorized },
+            "speech authorization result must be reused"
+        )
+        let requestCount = await counter.value
+        try expect(requestCount == 1, "speech authorization must be requested only once")
+    }
+
     private static func expect(
         _ condition: @autoclosure () -> Bool,
         _ message: String
@@ -193,4 +216,11 @@ enum DirectSecurityTests {
             )
         }
     }
+}
+
+private actor InvocationCounter {
+    private var count = 0
+
+    func increment() { count += 1 }
+    var value: Int { count }
 }
