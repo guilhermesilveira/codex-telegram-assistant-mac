@@ -1,0 +1,71 @@
+# Assistente Codex Telegram para macOS
+
+Aplicativo macOS nativo que recebe mensagens privadas do Telegram, autoriza o remetente pelo `user_id` numérico e executa cada solicitação no Codex CLI com permissões de arquivos diferentes para cada usuário.
+
+## O que já funciona
+
+- Token do Telegram armazenado no Keychain do macOS.
+- Long polling oficial da Telegram Bot API, sem servidor público ou porta aberta.
+- Rejeição silenciosa de usuários desconhecidos e de qualquer chat que não seja privado.
+- Pareamento temporário de 60 segundos para descobrir o `user_id` sem usar bots de terceiros.
+- Pastas de somente leitura e de leitura/escrita configuradas por usuário.
+- Arrastar pastas para a janela ou selecioná-las pelo Finder.
+- Perfil de permissões do Codex gerado separadamente para cada solicitação.
+- Todo o disco negado por padrão, exceto o conjunto mínimo necessário ao runtime e as pastas autorizadas.
+- Pesquisa web pela ferramenta nativa do Codex, sem liberar rede para comandos de shell.
+- Texto, imagens, documentos e mensagens de voz.
+- Transcrição de voz pelo framework Speech do macOS.
+- Resposta opcional também em áudio, usando `say` e `ffmpeg` locais.
+- Ambiente do processo Codex filtrado; o token do Telegram nunca é repassado.
+- Execução sequencial, limite de 15 minutos e limpeza dos anexos temporários depois da resposta.
+
+## Instalação
+
+Requisitos:
+
+- macOS 14 ou mais recente.
+- Swift 6 pelas Command Line Tools.
+- Codex CLI instalado e autenticado com `codex login` ou pelo aplicativo Codex/ChatGPT.
+- `ffmpeg` apenas para respostas em áudio.
+
+```bash
+./scripts/install.sh
+open "$HOME/Applications/Assistente Codex Telegram.app"
+```
+
+O aplicativo é instalado em `~/Applications`. Configurações e arquivos temporários ficam em `~/Library/Application Support/Codex Telegram Assistant`. O token não fica nessa pasta: ele permanece no Keychain.
+
+## Configuração rápida
+
+O passo a passo completo está em [docs/TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md).
+
+1. Crie o bot com o `@BotFather`.
+2. Cole o token no campo seguro do aplicativo e salve no Keychain.
+3. Inicie o bot.
+4. Clique em **Parear próximo usuário (60s)**.
+5. No celular, mande uma mensagem privada para o bot.
+6. Selecione o usuário recém-criado e adicione suas pastas.
+7. Escolha **Somente leitura** ou **Leitura e escrita** para cada pasta.
+
+Não é necessário enviar o token ou seu ID por chat a outra pessoa.
+
+## Desenvolvimento
+
+```bash
+./scripts/test-direct.sh
+./scripts/build-app.sh
+```
+
+O `Package.swift` também permite `swift test` em instalações completas do Xcode. O script direto existe para Macs que têm apenas as Command Line Tools.
+
+Uma validação ao vivo opcional, que consome uma invocação real do Codex e testa leitura/escrita em pastas temporárias, pode ser executada com `./scripts/test-codex-live.sh`.
+
+Leia [SECURITY.md](SECURITY.md) antes de alterar autorização, execução do Codex, anexos ou credenciais.
+
+## Desinstalação
+
+```bash
+./scripts/uninstall.sh
+```
+
+O script move o aplicativo para a Lixeira e preserva os dados e o token. A remoção desses dados deve ser feita separadamente e de forma consciente.

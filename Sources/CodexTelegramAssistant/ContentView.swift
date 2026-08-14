@@ -1,0 +1,284 @@
+import AppKit
+import SwiftUI
+
+struct ContentView: View {
+    @ObservedObject var controller: AppController
+
+    var body: some View {
+        NavigationSplitView {
+            sidebar
+        } detail: {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    botConfiguration
+                    codexConfiguration
+                    if let index = selectedUserIndex {
+                        userEditor(index: index)
+                    } else {
+                        ContentUnavailableView(
+                            "Nenhum usuário",
+                            systemImage: "person.crop.circle.badge.plus",
+                            description: Text("Adicione manualmente ou use o pareamento pelo Telegram.")
+                        )
+                        .frame(maxWidth: .infinity, minHeight: 260)
+                    }
+                }
+                .padding(24)
+            }
+            .safeAreaInset(edge: .bottom) {
+                statusBar
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .frame(minWidth: 980, minHeight: 680)
+    }
+
+    private var sidebar: some View {
+        VStack(spacing: 0) {
+            List(selection: $controller.selectedUserID) {
+                Section("Usuários autorizados") {
+                    ForEach(controller.configuration.users) { user in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(user.displayName)
+                                .fontWeight(.medium)
+                            Text(user.telegramUserID.isEmpty ? "ID não informado" : user.telegramUserID)
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        .tag(user.id)
+                    }
+                }
+            }
+            HStack {
+                Button(action: controller.addManualUser) {
+                    Image(systemName: "plus")
+                }
+                .help("Adicionar usuário manualmente")
+                Button(action: controller.removeSelectedUser) {
+                    Image(systemName: "minus")
+                }
+                .disabled(controller.selectedUserID == nil)
+                .help("Remover usuário")
+                Spacer()
+            }
+            .buttonStyle(.borderless)
+            .padding(10)
+        }
+        .navigationTitle("Assistente")
+    }
+
+    private var botConfiguration: some View {
+        GroupBox("Telegram") {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    SecureField("Token fornecido pelo BotFather", text: $controller.botToken)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Salvar no Keychain", action: controller.saveToken)
+                }
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(controller.botStatus.isRunning ? .green : .secondary)
+                        .frame(width: 10, height: 10)
+                    Text(controller.botStatus.label)
+                    Spacer()
+                    Link("Abrir BotFather", destination: URL(string: "https://t.me/BotFather")!)
+                    if controller.botStatus.isRunning {
+                        Button("Parar", action: controller.stopBot)
+                            .buttonStyle(.bordered)
+                    } else {
+                        Button("Iniciar bot", action: controller.startBot)
+                            .buttonStyle(.borderedProminent)
+                    }
+                }
+                HStack {
+                    Button(controller.isPairing ? "Aguardando mensagem…" : "Parear próximo usuário (60s)") {
+                        controller.beginPairing()
+                    }
+                    .disabled(!controller.botStatus.isRunning || controller.isPairing)
+                    Text("O próximo usuário que escrever em conversa privada será adicionado.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(8)
+        }
+    }
+
+    private var codexConfiguration: some View {
+        GroupBox("Codex e execução") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    TextField("Caminho do Codex CLI", text: $controller.configuration.codexExecutablePath)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Escolher…", action: controller.chooseCodexExecutable)
+                }
+                Text(controller.codexStatus)
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                HStack(spacing: 18) {
+                    Toggle("Permitir pesquisa web nativa", isOn: $controller.configuration.enableWebSearch)
+                    Toggle("Iniciar bot ao abrir", isOn: $controller.configuration.autoStartBotOnLaunch)
+                    Toggle(
+                        "Descartar mensagens recebidas enquanto estava parado",
+                        isOn: $controller.configuration.discardPendingMessagesOnStart
+                    )
+                }
+                HStack {
+                    Text("Modelo opcional")
+                    TextField("Vazio usa o padrão do Codex", text: $controller.configuration.model)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(maxWidth: 280)
+                    Stepper(
+                        "Anexos: \(controller.configuration.maximumAttachmentMegabytes) MB",
+                        value: $controller.configuration.maximumAttachmentMegabytes,
+                        in: 1...50
+                    )
+                    Spacer()
+                    Toggle(
+                        "Abrir no login",
+                        isOn: Binding(
+                            get: { controller.launchAtLoginEnabled },
+                            set: { controller.setLaunchAtLogin($0) }
+                        )
+                    )
+                }
+            }
+            .padding(8)
+        }
+    }
+
+    @ViewBuilder
+    private func userEditor(index: Int) -> some View {
+        let userID = controller.configuration.users[index].id
+        GroupBox("Permissões de \(controller.configuration.users[index].displayName)") {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack {
+                    TextField(
+                        "Nome",
+                        text: $controller.configuration.users[index].displayName
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    TextField(
+                        "Telegram user_id numérico",
+                        text: $controller.configuration.users[index].telegramUserID
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 230)
+                    Toggle(
+                        "Também responder em áudio",
+                        isOn: $controller.configuration.users[index].replyWithVoice
+                    )
+                }
+
+                HStack {
+                    Text("Pastas autorizadas")
+                        .font(.headline)
+                    Spacer()
+                    Button("Adicionar pasta…") {
+                        chooseFolder(for: userID)
+                    }
+                }
+
+                if controller.configuration.users[index].folderGrants.isEmpty {
+                    folderDropZone(userID: userID, compact: false)
+                } else {
+                    VStack(spacing: 8) {
+                        ForEach($controller.configuration.users[index].folderGrants) { $grant in
+                            HStack(spacing: 10) {
+                                Image(systemName: grant.access == .read ? "eye" : "pencil.and.outline")
+                                    .foregroundStyle(grant.access == .read ? .blue : .orange)
+                                    .frame(width: 22)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(grant.displayName)
+                                        .fontWeight(.medium)
+                                    Text(grant.path)
+                                        .font(.caption.monospaced())
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                        .textSelection(.enabled)
+                                }
+                                Spacer()
+                                Picker("Acesso", selection: $grant.access) {
+                                    ForEach(FolderAccess.allCases) { access in
+                                        Text(access.title).tag(access)
+                                    }
+                                }
+                                .labelsHidden()
+                                .frame(width: 180)
+                                Button(role: .destructive) {
+                                    controller.configuration.users[index].folderGrants.removeAll {
+                                        $0.id == grant.id
+                                    }
+                                } label: {
+                                    Image(systemName: "trash")
+                                }
+                                .buttonStyle(.borderless)
+                            }
+                            .padding(10)
+                            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
+                        }
+                    }
+                    folderDropZone(userID: userID, compact: true)
+                }
+
+                Text("Somente leitura permite consultar e listar. Leitura e escrita também permite criar, alterar, mover e apagar dentro da pasta. O restante do disco é negado pelo perfil do Codex.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(8)
+        }
+    }
+
+    private func folderDropZone(userID: UUID, compact: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 10)
+            .strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [6]))
+            .background(.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 10))
+            .frame(height: compact ? 48 : 90)
+            .overlay {
+                Label(
+                    compact ? "Arraste outra pasta" : "Arraste pastas para cá — entram como somente leitura",
+                    systemImage: "folder.badge.plus"
+                )
+                .foregroundStyle(.secondary)
+            }
+            .dropDestination(for: URL.self) { urls, _ in
+                let folders = urls.filter(\.hasDirectoryPath)
+                folders.forEach { controller.addFolder($0, to: userID) }
+                return !folders.isEmpty
+            }
+    }
+
+    private var statusBar: some View {
+        HStack {
+            Image(systemName: "info.circle")
+            Text(controller.activity)
+                .lineLimit(2)
+            Spacer()
+            Button("Dados…", action: controller.revealDataFolder)
+                .buttonStyle(.borderless)
+            Button("Log…", action: controller.revealLog)
+                .buttonStyle(.borderless)
+        }
+        .font(.caption)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+    }
+
+    private var selectedUserIndex: Int? {
+        guard let id = controller.selectedUserID else { return nil }
+        return controller.configuration.users.firstIndex { $0.id == id }
+    }
+
+    private func chooseFolder(for userID: UUID) {
+        let panel = NSOpenPanel()
+        panel.title = "Selecione uma pasta"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = true
+        if panel.runModal() == .OK {
+            panel.urls.forEach { controller.addFolder($0, to: userID) }
+        }
+    }
+}

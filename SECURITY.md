@@ -1,0 +1,34 @@
+# Segurança
+
+## Fronteiras de confiança
+
+O aplicativo trata como não confiáveis:
+
+- todo conteúdo recebido do Telegram;
+- nomes e conteúdo de anexos;
+- instruções encontradas em documentos ou páginas pesquisadas;
+- comandos propostos pelo modelo.
+
+## Controles implementados
+
+1. **Autorização antes do conteúdo:** `chat.type` deve ser `private` e `from.id` deve constar na configuração. A checagem acontece antes de baixar anexos ou invocar o Codex.
+2. **Pareamento deliberado:** um desconhecido só pode ser cadastrado durante uma janela local de 60 segundos aberta no Mac.
+3. **Segredo separado:** o token do Telegram fica no Keychain. O ambiente entregue ao Codex contém apenas variáveis não secretas explicitamente permitidas.
+4. **Codex isolado:** a aplicação usa um `CODEX_HOME` próprio e uma configuração gerada. Ela não herda o `sandbox_mode`, plugins, MCPs ou regras do Codex pessoal do usuário.
+5. **Negação por padrão:** o perfil define `:root = deny`, reabre apenas `:minimal`, a pasta temporária da execução e os caminhos concedidos ao usuário.
+6. **Sem bypass:** o runner não usa `danger-full-access`, `--add-dir`, `--sandbox` legado ou qualquer flag de bypass.
+7. **Rede separada:** comandos locais ficam sem rede. Quando habilitada, a pesquisa usa a ferramenta web nativa do Codex.
+8. **Sem shell direto:** o texto do Telegram entra pelo `stdin` do `codex exec`; nunca é interpolado numa linha de shell.
+9. **Anexos controlados:** tamanho máximo configurável, nome local aleatório, permissões `0600` e remoção após o trabalho.
+10. **Fila sequencial:** apenas uma solicitação é processada por vez, com limite de 15 minutos.
+
+## Limitações importantes
+
+- Permission profiles do Codex ainda são uma funcionalidade beta. O aplicativo deve ser testado novamente quando o Codex CLI for atualizado.
+- `:minimal` concede leitura ao conjunto de arquivos necessário para ferramentas comuns. Ele não equivale a uma VM vazia.
+- O modelo pode receber o conteúdo de arquivos autorizados para responder à solicitação. Permissão local de leitura não significa processamento totalmente offline.
+- O Telegram Bot API não oferece chats secretos ponta a ponta.
+- Um usuário que controle uma conta Telegram autorizada pode solicitar qualquer ação que caiba nas permissões concedidas àquela conta.
+- Pastas de escrita permitem alterações persistentes. Backups e snapshots continuam recomendados.
+
+Para isolamento máximo, execute o aplicativo e o Codex numa conta macOS dedicada ou numa VM com somente os diretórios necessários compartilhados.

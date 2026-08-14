@@ -1,0 +1,12 @@
+.build/
+.swiftpm/
+.DS_Store
+*.xcuserstate
+DerivedData/
+dist/
+*.log
+config.json
+runtime-state.json
+CodexHome/
+Runs/
+Inbox/
