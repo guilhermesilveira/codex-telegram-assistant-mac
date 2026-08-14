@@ -50,7 +50,7 @@ final class AppController: ObservableObject {
             conversationStore: conversationStore
         )
         configuration = (try? configurationStore.load()) ?? .empty
-        botToken = (try? keychainStore.readToken()) ?? ""
+        botToken = ""
         selectedUserID = configuration.users.first?.id
         launchAtLoginEnabled = SMAppService.mainApp.status == .enabled
         isInitializing = false
@@ -126,6 +126,29 @@ final class AppController: ObservableObject {
         guard configuration.autoStartBotOnLaunch,
               !botToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         startBot()
+    }
+
+    func loadTokenAndAutoStart() {
+        let store = keychainStore
+        activity = "Lendo o token do Keychain…"
+        Task {
+            let outcome = await Task.detached(priority: .userInitiated) {
+                do {
+                    return (try store.readToken(), nil as String?)
+                } catch {
+                    return ("", error.localizedDescription)
+                }
+            }.value
+            if let errorMessage = outcome.1 {
+                activity = errorMessage
+                return
+            }
+            botToken = outcome.0
+            activity = botToken.isEmpty
+                ? "Token do Telegram ainda não configurado."
+                : "Token carregado do Keychain."
+            autoStartIfConfigured()
+        }
     }
 
     func stopBot() {

@@ -10,7 +10,7 @@ struct CodexTelegramAssistantApp: App {
                 .task {
                     controller.refreshModels()
                     controller.refreshConversationCounts()
-                    controller.autoStartIfConfigured()
+                    controller.loadTokenAndAutoStart()
                 }
         }
         .windowStyle(.titleBar)
