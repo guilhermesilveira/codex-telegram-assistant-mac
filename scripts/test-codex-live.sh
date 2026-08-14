@@ -10,6 +10,7 @@ core_sources=(
   "$project_dir/Sources/CodexTelegramAssistant/AppPaths.swift"
   "$project_dir/Sources/CodexTelegramAssistant/EventLogger.swift"
   "$project_dir/Sources/CodexTelegramAssistant/CodexRunner.swift"
+  "$project_dir/Sources/CodexTelegramAssistant/CalendarIntentInterpreter.swift"
 )
 
 swiftc \

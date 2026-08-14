@@ -21,6 +21,10 @@ struct AppPaths {
     var configurationFile: URL { root.appendingPathComponent("config.json") }
     var runtimeStateFile: URL { root.appendingPathComponent("runtime-state.json") }
     var conversationsFile: URL { root.appendingPathComponent("conversations.json") }
+    var credentials: URL { root.appendingPathComponent("Credentials", isDirectory: true) }
+    var googleCalendarCredentialFile: URL {
+        credentials.appendingPathComponent("google-calendar-service-account.json")
+    }
     var codexHome: URL { root.appendingPathComponent("CodexHome", isDirectory: true) }
     var runs: URL { root.appendingPathComponent("Runs", isDirectory: true) }
     var inbox: URL { root.appendingPathComponent("Inbox", isDirectory: true) }
@@ -31,7 +35,7 @@ struct AppPaths {
     }
 
     func createDirectories(fileManager: FileManager = .default) throws {
-        for directory in [root, codexHome, runs, inbox] {
+        for directory in [root, codexHome, runs, inbox, credentials] {
             try fileManager.createDirectory(
                 at: directory,
                 withIntermediateDirectories: true,

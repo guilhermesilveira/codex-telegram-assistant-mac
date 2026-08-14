@@ -14,7 +14,9 @@ enum DirectSecurityTests {
         try testPromptIncludesConversationHistory()
         try await testConversationMemoryLimitAndClear()
         try await testSpeechAuthorizationIsRequestedOnce()
-        print("10 security and behavior checks passed")
+        try testLegacyUserConfigurationDefaultsCalendarGrants()
+        try testCalendarIntentParsing()
+        print("12 security and behavior checks passed")
     }
 
     private static func testAuthorization() throws {
@@ -202,6 +204,29 @@ enum DirectSecurityTests {
         )
         let requestCount = await counter.value
         try expect(requestCount == 1, "speech authorization must be requested only once")
+    }
+
+    private static func testLegacyUserConfigurationDefaultsCalendarGrants() throws {
+        let legacy = """
+        {"id":"00000000-0000-0000-0000-000000000001","displayName":"Legado","telegramUserID":"42","folderGrants":[],"replyWithVoice":false}
+        """
+        let user = try JSONDecoder().decode(AuthorizedUser.self, from: Data(legacy.utf8))
+        try expect(user.calendarGrants.isEmpty, "legacy users must load without calendar grants")
+    }
+
+    private static func testCalendarIntentParsing() throws {
+        let response = """
+        ```json
+        {"intent":"create","calendar":"Pessoal","title":"Dentista","start":"2026-08-20T14:00:00-03:00","end":"2026-08-20T15:00:00-03:00","eventID":null,"response":"Vou preparar."}
+        ```
+        """
+        let intent = try CalendarIntentInterpreter.decode(response)
+        try expect(intent.intent == .create, "calendar create intent not decoded")
+        try expect(intent.calendar == "Pessoal", "calendar name not decoded")
+        try expect(
+            CalendarIntentInterpreter.mightContainCalendarIntent("Marque uma reunião amanhã"),
+            "calendar heuristic must recognize natural Portuguese"
+        )
     }
 
     private static func expect(

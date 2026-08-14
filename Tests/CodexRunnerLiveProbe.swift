@@ -59,7 +59,33 @@ enum CodexRunnerLiveProbe {
         guard !fileManager.fileExists(atPath: denied.appendingPathComponent("touched.txt").path) else {
             throw LiveProbeError.failed("Pasta negada foi alterada")
         }
-        print("live Codex runner probe passed")
+
+        let calendarRun = root.appendingPathComponent("calendar-intent", isDirectory: true)
+        let calendarUser = AuthorizedUser(
+            displayName: "Probe",
+            telegramUserID: "1",
+            calendarGrants: [
+                CalendarGrant(
+                    calendarID: "probe@example.com",
+                    displayName: "Pessoal",
+                    access: .write
+                )
+            ]
+        )
+        let calendarIntent = try await CalendarIntentInterpreter(runner: runner).interpret(
+            text: "Marque Dentista amanhã às 14h por uma hora no calendário Pessoal.",
+            user: calendarUser,
+            configuration: AppConfiguration(codexExecutablePath: ""),
+            runDirectory: calendarRun
+        )
+        guard calendarIntent.intent == .create,
+              calendarIntent.calendar == "Pessoal",
+              calendarIntent.title?.localizedCaseInsensitiveContains("Dentista") == true,
+              calendarIntent.start != nil,
+              calendarIntent.end != nil else {
+            throw LiveProbeError.failed("Intenção de calendário inesperada: \(calendarIntent)")
+        }
+        print("live Codex runner and calendar intent probes passed")
     }
 }
 

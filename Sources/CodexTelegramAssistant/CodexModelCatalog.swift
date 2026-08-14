@@ -75,7 +75,7 @@ final class CodexModelCatalog {
 
         try process.run()
         let requests = """
-        {"method":"initialize","id":0,"params":{"clientInfo":{"name":"codex_telegram_assistant","title":"Codex Telegram Assistant","version":"1.1.0"}}}
+        {"method":"initialize","id":0,"params":{"clientInfo":{"name":"codex_telegram_assistant","title":"Codex Telegram Assistant","version":"1.2.0"}}}
         {"method":"model/list","id":1,"params":{"limit":100,"includeHidden":false}}
 
         """

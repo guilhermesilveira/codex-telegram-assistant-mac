@@ -14,6 +14,8 @@ core_sources=(
   "$project_dir/Sources/CodexTelegramAssistant/CodexModelCatalog.swift"
   "$project_dir/Sources/CodexTelegramAssistant/ConversationStore.swift"
   "$project_dir/Sources/CodexTelegramAssistant/SpeechTranscriber.swift"
+  "$project_dir/Sources/CodexTelegramAssistant/GoogleCalendarService.swift"
+  "$project_dir/Sources/CodexTelegramAssistant/CalendarIntentInterpreter.swift"
 )
 
 swiftc \

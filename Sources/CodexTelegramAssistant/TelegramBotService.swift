@@ -13,12 +13,26 @@ actor TelegramBotService {
         let configuration: AppConfiguration
     }
 
+    private enum PendingCalendarAction {
+        case create(grant: CalendarGrant, title: String, start: Date, end: Date)
+        case delete(grant: CalendarGrant, eventID: String)
+    }
+
+    private struct PendingCalendarConfirmation {
+        let telegramUserID: String
+        let chatID: Int64
+        let expiresAt: Date
+        let action: PendingCalendarAction
+    }
+
     private let paths: AppPaths
     private let runner: CodexRunner
     private let transcriber: SpeechTranscriber
     private let voiceRenderer: VoiceRenderer
     private let logger: EventLogger
     private let conversationStore: ConversationStore
+    private let googleCalendar: GoogleCalendarService
+    private let calendarInterpreter: CalendarIntentInterpreter
 
     private var api: TelegramAPI?
     private var pollingTask: Task<Void, Never>?
@@ -32,6 +46,7 @@ actor TelegramBotService {
     private var queueStatusHandler: QueueStatusHandler?
     private var conversationChangedHandler: ConversationChangedHandler?
     private let maximumQueuedJobs = 50
+    private var pendingCalendarConfirmations: [String: PendingCalendarConfirmation] = [:]
 
     init(
         paths: AppPaths,
@@ -39,7 +54,8 @@ actor TelegramBotService {
         transcriber: SpeechTranscriber,
         voiceRenderer: VoiceRenderer,
         logger: EventLogger,
-        conversationStore: ConversationStore
+        conversationStore: ConversationStore,
+        googleCalendar: GoogleCalendarService
     ) {
         self.paths = paths
         self.runner = runner
@@ -47,6 +63,8 @@ actor TelegramBotService {
         self.voiceRenderer = voiceRenderer
         self.logger = logger
         self.conversationStore = conversationStore
+        self.googleCalendar = googleCalendar
+        self.calendarInterpreter = CalendarIntentInterpreter(runner: runner)
     }
 
     func start(
@@ -84,6 +102,7 @@ actor TelegramBotService {
         workerTask?.cancel()
         workerTask = nil
         queuedJobs.removeAll()
+        pendingCalendarConfirmations.removeAll()
         runningJobs = 0
         api = nil
         pairingDeadline = nil
@@ -259,6 +278,17 @@ actor TelegramBotService {
                 return
             }
 
+            if await handleCalendarRequest(
+                prompt,
+                user: user,
+                configuration: configuration,
+                runDirectory: runDirectory,
+                chatID: message.chatID,
+                api: api
+            ) {
+                return
+            }
+
             let history: [ConversationTurn]
             do {
                 history = try await conversationStore.history(for: user.telegramUserID)
@@ -324,4 +354,308 @@ actor TelegramBotService {
             await queueStatusHandler(runningJobs, queuedJobs.count)
         }
     }
+
+    private func handleCalendarRequest(
+        _ prompt: String,
+        user: AuthorizedUser,
+        configuration: AppConfiguration,
+        runDirectory: URL,
+        chatID: Int64,
+        api: TelegramAPI
+    ) async -> Bool {
+        purgeExpiredCalendarConfirmations()
+        if let code = confirmationCode(from: prompt) {
+            await executeCalendarConfirmation(
+                code: code,
+                user: user,
+                chatID: chatID,
+                api: api
+            )
+            return true
+        }
+
+        let normalized = normalizedText(prompt)
+        if normalized == "/calendarios" || normalized == "calendarios" {
+            let response = user.calendarGrants.isEmpty
+                ? "Você ainda não tem calendários autorizados. Configure-os no aplicativo do Mac."
+                : user.calendarGrants.map { "• \($0.displayName): \($0.access.title)" }.joined(separator: "\n")
+            try? await api.sendMessage(chatID: chatID, text: response)
+            return true
+        }
+
+        guard CalendarIntentInterpreter.mightContainCalendarIntent(prompt) else { return false }
+        guard !user.calendarGrants.isEmpty else {
+            try? await api.sendMessage(
+                chatID: chatID,
+                text: "Você ainda não tem nenhum calendário autorizado no aplicativo do Mac."
+            )
+            return true
+        }
+
+        do {
+            await emitStatus("Interpretando solicitação de calendário…")
+            let intentDirectory = runDirectory.appendingPathComponent("CalendarIntent", isDirectory: true)
+            let intent = try await calendarInterpreter.interpret(
+                text: prompt,
+                user: user,
+                configuration: configuration,
+                runDirectory: intentDirectory
+            )
+            switch intent.intent {
+            case .none:
+                if !intent.response.isEmpty {
+                    try await api.sendMessage(chatID: chatID, text: intent.response)
+                    return true
+                }
+                return false
+            case .list:
+                try await handleCalendarList(intent, user: user, chatID: chatID, api: api)
+            case .create:
+                try await prepareCalendarCreate(intent, user: user, chatID: chatID, api: api)
+            case .delete:
+                try await prepareCalendarDelete(intent, user: user, chatID: chatID, api: api)
+            }
+            return true
+        } catch {
+            logger.log("Falha no Google Calendar para \(user.telegramUserID): \(error.localizedDescription)")
+            try? await api.sendMessage(
+                chatID: chatID,
+                text: "Não consegui processar o calendário: \(error.localizedDescription)"
+            )
+            return true
+        }
+    }
+
+    private func handleCalendarList(
+        _ intent: CalendarIntent,
+        user: AuthorizedUser,
+        chatID: Int64,
+        api: TelegramAPI
+    ) async throws {
+        guard let start = Self.parseISODate(intent.start),
+              let end = Self.parseISODate(intent.end),
+              end > start,
+              end.timeIntervalSince(start) <= 32 * 86_400 else {
+            throw GoogleCalendarError.api(400, "período inválido ou maior que 32 dias")
+        }
+        let grants = try matchingCalendarGrants(
+            named: intent.calendar,
+            user: user,
+            requiresWrite: false,
+            allowAllWhenUnspecified: true
+        )
+        var sections: [String] = []
+        for grant in grants {
+            let events = try await googleCalendar.listEvents(
+                calendarID: grant.calendarID,
+                from: start,
+                to: end
+            )
+            let lines = events.isEmpty
+                ? "Nenhum compromisso."
+                : events.map { event in
+                    let identifier = grant.access == .write ? " — ID `\(event.id)`" : ""
+                    return "• \(Self.eventDateFormatter.string(from: event.start)) — \(event.summary)\(identifier)"
+                }.joined(separator: "\n")
+            sections.append("\(grant.displayName):\n\(lines)")
+        }
+        try await api.sendMessage(chatID: chatID, text: sections.joined(separator: "\n\n"))
+    }
+
+    private func prepareCalendarCreate(
+        _ intent: CalendarIntent,
+        user: AuthorizedUser,
+        chatID: Int64,
+        api: TelegramAPI
+    ) async throws {
+        guard let title = intent.title?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty,
+              title.count <= 300,
+              let start = Self.parseISODate(intent.start),
+              let end = Self.parseISODate(intent.end),
+              end > start,
+              end.timeIntervalSince(start) <= 24 * 3_600 else {
+            throw GoogleCalendarError.api(400, "título, início ou fim inválido")
+        }
+        let grants = try matchingCalendarGrants(
+            named: intent.calendar,
+            user: user,
+            requiresWrite: true,
+            allowAllWhenUnspecified: false
+        )
+        guard let grant = grants.first else { throw GoogleCalendarError.invalidResponse }
+        let verified = try await googleCalendar.verifyCalendar(calendarID: grant.calendarID)
+        guard verified.maximumAccess == .write else {
+            throw GoogleCalendarError.api(403, "o Google não concedeu escrita nesse calendário")
+        }
+        let code = newConfirmationCode()
+        pendingCalendarConfirmations[code] = PendingCalendarConfirmation(
+            telegramUserID: user.telegramUserID,
+            chatID: chatID,
+            expiresAt: Date().addingTimeInterval(600),
+            action: .create(grant: grant, title: title, start: start, end: end)
+        )
+        let message = """
+        Confirmar criação?
+        Calendário: \(grant.displayName)
+        Evento: \(title)
+        Início: \(Self.eventDateFormatter.string(from: start))
+        Fim: \(Self.eventDateFormatter.string(from: end))
+
+        Responda `CONFIRMAR \(code)` em até 10 minutos, ou ignore para cancelar.
+        """
+        try await api.sendMessage(chatID: chatID, text: message)
+    }
+
+    private func prepareCalendarDelete(
+        _ intent: CalendarIntent,
+        user: AuthorizedUser,
+        chatID: Int64,
+        api: TelegramAPI
+    ) async throws {
+        guard let eventID = intent.eventID?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !eventID.isEmpty else {
+            throw GoogleCalendarError.api(400, "informe o ID exibido na agenda")
+        }
+        let grants = try matchingCalendarGrants(
+            named: intent.calendar,
+            user: user,
+            requiresWrite: true,
+            allowAllWhenUnspecified: false
+        )
+        guard let grant = grants.first else { throw GoogleCalendarError.invalidResponse }
+        let verified = try await googleCalendar.verifyCalendar(calendarID: grant.calendarID)
+        guard verified.maximumAccess == .write else {
+            throw GoogleCalendarError.api(403, "o Google não concedeu escrita nesse calendário")
+        }
+        let code = newConfirmationCode()
+        pendingCalendarConfirmations[code] = PendingCalendarConfirmation(
+            telegramUserID: user.telegramUserID,
+            chatID: chatID,
+            expiresAt: Date().addingTimeInterval(600),
+            action: .delete(grant: grant, eventID: eventID)
+        )
+        try await api.sendMessage(
+            chatID: chatID,
+            text: "Apagar o evento `\(eventID)` de \(grant.displayName)? Responda `CONFIRMAR \(code)` em até 10 minutos."
+        )
+    }
+
+    private func executeCalendarConfirmation(
+        code: String,
+        user: AuthorizedUser,
+        chatID: Int64,
+        api: TelegramAPI
+    ) async {
+        guard let pending = pendingCalendarConfirmations[code],
+              pending.telegramUserID == user.telegramUserID,
+              pending.chatID == chatID,
+              pending.expiresAt > Date() else {
+            try? await api.sendMessage(chatID: chatID, text: "Confirmação inválida ou expirada.")
+            return
+        }
+        pendingCalendarConfirmations.removeValue(forKey: code)
+        do {
+            switch pending.action {
+            case .create(let grant, let title, let start, let end):
+                let event = try await googleCalendar.createEvent(
+                    calendarID: grant.calendarID,
+                    title: title,
+                    start: start,
+                    end: end,
+                    timeZone: "America/Sao_Paulo"
+                )
+                try await api.sendMessage(
+                    chatID: chatID,
+                    text: "Evento criado em \(grant.displayName): \(event.summary), \(Self.eventDateFormatter.string(from: event.start))."
+                )
+            case .delete(let grant, let eventID):
+                try await googleCalendar.deleteEvent(
+                    calendarID: grant.calendarID,
+                    eventID: eventID
+                )
+                try await api.sendMessage(chatID: chatID, text: "Evento apagado de \(grant.displayName).")
+            }
+        } catch {
+            try? await api.sendMessage(
+                chatID: chatID,
+                text: "Não consegui concluir no Google Calendar: \(error.localizedDescription)"
+            )
+        }
+    }
+
+    private func matchingCalendarGrants(
+        named name: String?,
+        user: AuthorizedUser,
+        requiresWrite: Bool,
+        allowAllWhenUnspecified: Bool
+    ) throws -> [CalendarGrant] {
+        let eligible = user.calendarGrants.filter { !requiresWrite || $0.access == .write }
+        if let name = name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
+            let normalizedName = normalizedText(name)
+            let matches = eligible.filter {
+                normalizedText($0.displayName) == normalizedName ||
+                normalizedText($0.calendarID) == normalizedName
+            }
+            guard !matches.isEmpty else {
+                throw GoogleCalendarError.api(403, "calendário não autorizado para esse usuário")
+            }
+            return matches
+        }
+        if allowAllWhenUnspecified { return eligible }
+        guard eligible.count == 1 else {
+            throw GoogleCalendarError.api(400, "informe qual calendário deseja usar")
+        }
+        return eligible
+    }
+
+    private func confirmationCode(from text: String) -> String? {
+        let components = text
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: \.isWhitespace)
+        guard components.count == 2,
+              ["confirmar", "/confirmar"].contains(components[0].lowercased()) else { return nil }
+        return components[1].uppercased()
+    }
+
+    private func newConfirmationCode() -> String {
+        String(UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(6)).uppercased()
+    }
+
+    private func purgeExpiredCalendarConfirmations() {
+        pendingCalendarConfirmations = pendingCalendarConfirmations.filter { $0.value.expiresAt > Date() }
+    }
+
+    private func normalizedText(_ value: String) -> String {
+        value.folding(
+            options: [.diacriticInsensitive, .caseInsensitive],
+            locale: Locale(identifier: "pt_BR")
+        ).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func parseISODate(_ value: String?) -> Date? {
+        guard let value else { return nil }
+        return fractionalISOFormatter.date(from: value) ?? isoFormatter.date(from: value)
+    }
+
+    private static let fractionalISOFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static let eventDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "pt_BR")
+        formatter.timeZone = TimeZone(identifier: "America/Sao_Paulo")
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter
+    }()
 }

@@ -13,6 +13,7 @@ struct ContentView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     botConfiguration
                     codexConfiguration
+                    googleCalendarConfiguration
                     if let index = selectedUserIndex {
                         userEditor(index: index)
                     } else {
@@ -212,6 +213,36 @@ struct ContentView: View {
         }
     }
 
+    private var googleCalendarConfiguration: some View {
+        GroupBox("Google Calendar") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Image(systemName: controller.googleCalendarEmail.isEmpty
+                        ? "calendar.badge.exclamationmark"
+                        : "calendar.badge.checkmark")
+                    Text(controller.googleCalendarStatus)
+                    Spacer()
+                    Link(
+                        "Abrir configurações do Calendar",
+                        destination: URL(string: "https://calendar.google.com/calendar/u/0/r/settings")!
+                    )
+                }
+                if !controller.googleCalendarEmail.isEmpty {
+                    HStack {
+                        Text(controller.googleCalendarEmail)
+                            .font(.callout.monospaced())
+                            .textSelection(.enabled)
+                        Button("Copiar e-mail", action: controller.copyGoogleCalendarEmail)
+                    }
+                    Text("Compartilhe somente os calendários desejados com esse e-mail. A permissão concedida pelo Google é verificada antes de o calendário ser usado.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(8)
+        }
+    }
+
     @ViewBuilder
     private func userEditor(index: Int) -> some View {
         let userID = controller.configuration.users[index].id
@@ -246,6 +277,60 @@ struct ContentView: View {
                         conversationToClear = userID
                     }
                     .disabled(controller.conversationCount(for: userID) == 0)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Calendários autorizados")
+                            .font(.headline)
+                        Spacer()
+                        Button("Adicionar calendário") {
+                            controller.addCalendar(to: userID)
+                        }
+                        .disabled(controller.googleCalendarEmail.isEmpty)
+                    }
+                    if controller.configuration.users[index].calendarGrants.isEmpty {
+                        Text("Nenhum calendário liberado para este usuário do Telegram.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach($controller.configuration.users[index].calendarGrants) { $grant in
+                            VStack(alignment: .leading, spacing: 7) {
+                                HStack {
+                                    TextField("Nome", text: $grant.displayName)
+                                        .textFieldStyle(.roundedBorder)
+                                        .frame(width: 180)
+                                    TextField("ID do calendário (geralmente o e-mail)", text: $grant.calendarID)
+                                        .textFieldStyle(.roundedBorder)
+                                    Picker("Acesso", selection: $grant.access) {
+                                        ForEach(CalendarAccess.allCases) { access in
+                                            Text(access.title).tag(access)
+                                        }
+                                    }
+                                    .labelsHidden()
+                                    .frame(width: 175)
+                                    Button("Verificar") {
+                                        controller.verifyCalendar(grantID: grant.id, for: userID)
+                                    }
+                                    .disabled(grant.calendarID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                                    Button(role: .destructive) {
+                                        controller.configuration.users[index].calendarGrants.removeAll {
+                                            $0.id == grant.id
+                                        }
+                                        controller.calendarVerification.removeValue(forKey: grant.id)
+                                    } label: {
+                                        Image(systemName: "trash")
+                                    }
+                                    .buttonStyle(.borderless)
+                                }
+                                Text(controller.calendarVerification[grant.id] ?? "Ainda não verificado nesta sessão.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(10)
+                            .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 9))
+                        }
+                    }
                 }
 
                 HStack {

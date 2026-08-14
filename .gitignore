@@ -10,3 +10,5 @@ runtime-state.json
 CodexHome/
 Runs/
 Inbox/
+*service-account*.json
+credentials.json

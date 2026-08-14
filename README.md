@@ -19,6 +19,8 @@ Aplicativo macOS nativo que recebe mensagens privadas do Telegram, autoriza o re
 - Seletor preenchido dinamicamente pelos modelos visíveis da conta no Codex App Server.
 - Memória separada por usuário das últimas 20 interações, com botão para limpar.
 - Fila de até 50 solicitações enquanto uma execução está ativa, com contadores de trabalhos rodando e aguardando na janela.
+- Google Calendar por service account, com calendários e acesso de leitura/escrita separados por usuário do Telegram.
+- Interpretação em português de consultas e criações de agenda; qualquer escrita exige confirmação com código temporário.
 - Ambiente do processo Codex filtrado; o token do Telegram nunca é repassado.
 - Execução sequencial, limite de 15 minutos e limpeza dos anexos temporários depois da resposta.
 
@@ -43,6 +45,7 @@ O histórico fica em `conversations.json`, com permissão local `0600`, separado
 ## Configuração rápida
 
 O passo a passo completo está em [docs/TELEGRAM_SETUP.md](docs/TELEGRAM_SETUP.md).
+Para compartilhar calendários, consulte [docs/GOOGLE_CALENDAR_SETUP.md](docs/GOOGLE_CALENDAR_SETUP.md).
 
 1. Crie o bot com o `@BotFather`.
 2. Cole o token no campo seguro do aplicativo e salve no Keychain.
@@ -58,6 +61,7 @@ Não é necessário enviar o token ou seu ID por chat a outra pessoa.
 
 ```bash
 ./scripts/test-direct.sh
+./scripts/test-google-calendar-credentials.sh
 ./scripts/build-app.sh
 ```
 

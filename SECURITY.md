@@ -23,6 +23,9 @@ O aplicativo trata como não confiáveis:
 10. **Fila sequencial:** apenas uma solicitação é processada por vez, com limite de 15 minutos. Até 50 pedidos autorizados podem aguardar; os contadores da janela representam a fila local real.
 11. **Memória delimitada:** o histórico fica separado por `user_id`, usa permissão `0600`, conserva no máximo 20 pares de pergunta/resposta e pode ser apagado pela janela.
 12. **Modelos descobertos localmente:** o seletor consulta `model/list` no Codex App Server com ambiente filtrado e nunca recebe o token do Telegram.
+13. **Calendar delimitado pelo Google:** a service account não possui papéis IAM no projeto. Ela só alcança calendários compartilhados explicitamente, e o aplicativo ainda aplica uma lista de acesso por `user_id` do Telegram.
+14. **Escrita confirmada:** criar ou apagar um evento exige um código temporário vinculado ao usuário e ao chat, válido por dez minutos e consumido uma única vez.
+15. **Chave fora do agente:** a chave JSON fica em `Credentials/` com modo `0600`, fora do Git e nunca é incluída nas permissões de arquivo entregues ao Codex.
 
 ## Limitações importantes
 
@@ -33,5 +36,7 @@ O aplicativo trata como não confiáveis:
 - O Telegram Bot API não oferece chats secretos ponta a ponta.
 - Um usuário que controle uma conta Telegram autorizada pode solicitar qualquer ação que caiba nas permissões concedidas àquela conta.
 - Pastas de escrita permitem alterações persistentes. Backups e snapshots continuam recomendados.
+- A chave da service account é uma credencial persistente. Se houver suspeita de exposição, apague-a no Google Cloud IAM e gere outra.
+- A permissão `writer` do Google vale para a service account inteira naquele calendário. As diferenças entre usuários do Telegram são uma segunda cerca aplicada pelo aplicativo.
 
 Para isolamento máximo, execute o aplicativo e o Codex numa conta macOS dedicada ou numa VM com somente os diretórios necessários compartilhados.

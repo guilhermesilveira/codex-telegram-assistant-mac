@@ -19,6 +19,9 @@ final class AppController: ObservableObject {
     @Published var runningJobs = 0
     @Published var queuedJobs = 0
     @Published var conversationCounts: [String: Int] = [:]
+    @Published var googleCalendarEmail = ""
+    @Published var googleCalendarStatus = "Verificando credencial…"
+    @Published var calendarVerification: [UUID: String] = [:]
 
     let paths: AppPaths
     private let configurationStore: ConfigurationStore
@@ -27,6 +30,7 @@ final class AppController: ObservableObject {
     private let runner: CodexRunner
     private let modelCatalog: CodexModelCatalog
     private let conversationStore: ConversationStore
+    private let googleCalendar: GoogleCalendarService
     private let service: TelegramBotService
     private var isInitializing = true
     private var pairingResetTask: Task<Void, Never>?
@@ -41,13 +45,17 @@ final class AppController: ObservableObject {
         runner = CodexRunner(paths: paths, logger: logger)
         modelCatalog = CodexModelCatalog(runner: runner)
         conversationStore = ConversationStore(paths: paths)
+        googleCalendar = GoogleCalendarService(
+            credentialURL: paths.googleCalendarCredentialFile
+        )
         service = TelegramBotService(
             paths: paths,
             runner: runner,
             transcriber: SpeechTranscriber(),
             voiceRenderer: VoiceRenderer(),
             logger: logger,
-            conversationStore: conversationStore
+            conversationStore: conversationStore,
+            googleCalendar: googleCalendar
         )
         configuration = (try? configurationStore.load()) ?? .empty
         botToken = ""
@@ -252,6 +260,71 @@ final class AppController: ObservableObject {
                 )
             } catch {
                 activity = "Não consegui ler o histórico: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func refreshGoogleCalendarStatus() {
+        Task {
+            do {
+                googleCalendarEmail = try await googleCalendar.validateCredentials()
+                googleCalendarStatus = "Service account autenticada; compartilhe calendários com o e-mail abaixo."
+            } catch {
+                googleCalendarEmail = ""
+                googleCalendarStatus = error.localizedDescription
+            }
+        }
+    }
+
+    func copyGoogleCalendarEmail() {
+        guard !googleCalendarEmail.isEmpty else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(googleCalendarEmail, forType: .string)
+        activity = "E-mail da service account copiado."
+    }
+
+    func addCalendar(to userID: UUID) {
+        guard let index = configuration.users.firstIndex(where: { $0.id == userID }) else { return }
+        let grant = CalendarGrant(
+            calendarID: "",
+            displayName: "Novo calendário",
+            access: .read
+        )
+        configuration.users[index].calendarGrants.append(grant)
+        calendarVerification[grant.id] = "Informe o ID e compartilhe o calendário no Google."
+    }
+
+    func verifyCalendar(grantID: UUID, for userID: UUID) {
+        guard let userIndex = configuration.users.firstIndex(where: { $0.id == userID }),
+              let grantIndex = configuration.users[userIndex].calendarGrants.firstIndex(
+                where: { $0.id == grantID }
+              ) else { return }
+        let grant = configuration.users[userIndex].calendarGrants[grantIndex]
+        calendarVerification[grantID] = "Consultando o Google…"
+        Task {
+            do {
+                let verified = try await googleCalendar.verifyCalendar(
+                    calendarID: grant.calendarID
+                )
+                guard let maximumAccess = verified.maximumAccess else {
+                    calendarVerification[grantID] = "Acesso insuficiente no Google: \(verified.accessRole)."
+                    return
+                }
+                if grant.access == .write, maximumAccess != .write {
+                    calendarVerification[grantID] = "Google confirmou somente leitura; conceda ‘Fazer alterações nos eventos’."
+                    return
+                }
+                guard let currentUserIndex = configuration.users.firstIndex(
+                    where: { $0.id == userID }
+                ), let currentGrantIndex = configuration.users[currentUserIndex].calendarGrants.firstIndex(
+                    where: { $0.id == grantID }
+                ) else { return }
+                configuration.users[currentUserIndex].calendarGrants[currentGrantIndex].calendarID = verified.id
+                configuration.users[currentUserIndex].calendarGrants[currentGrantIndex].displayName = verified.displayName
+                calendarVerification[grantID] = "Verificado pelo Google: \(verified.accessRole)."
+                activity = "Calendário \(verified.displayName) verificado."
+            } catch {
+                calendarVerification[grantID] = error.localizedDescription
             }
         }
     }

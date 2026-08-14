@@ -31,15 +31,61 @@ struct FolderGrant: Codable, Identifiable, Hashable {
     }
 }
 
+enum CalendarAccess: String, Codable, CaseIterable, Identifiable {
+    case read
+    case write
+
+    var id: String { rawValue }
+    var title: String { self == .read ? "Somente leitura" : "Leitura e escrita" }
+}
+
+struct CalendarGrant: Codable, Identifiable, Hashable {
+    var id: UUID = UUID()
+    var calendarID: String
+    var displayName: String
+    var access: CalendarAccess
+}
+
 struct AuthorizedUser: Codable, Identifiable, Hashable {
     var id: UUID = UUID()
     var displayName: String
     var telegramUserID: String
     var folderGrants: [FolderGrant] = []
+    var calendarGrants: [CalendarGrant] = []
     var replyWithVoice: Bool = false
 
     var parsedTelegramUserID: Int64? {
         Int64(telegramUserID.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, displayName, telegramUserID, folderGrants, calendarGrants, replyWithVoice
+    }
+
+    init(
+        id: UUID = UUID(),
+        displayName: String,
+        telegramUserID: String,
+        folderGrants: [FolderGrant] = [],
+        calendarGrants: [CalendarGrant] = [],
+        replyWithVoice: Bool = false
+    ) {
+        self.id = id
+        self.displayName = displayName
+        self.telegramUserID = telegramUserID
+        self.folderGrants = folderGrants
+        self.calendarGrants = calendarGrants
+        self.replyWithVoice = replyWithVoice
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        displayName = try container.decode(String.self, forKey: .displayName)
+        telegramUserID = try container.decode(String.self, forKey: .telegramUserID)
+        folderGrants = try container.decodeIfPresent([FolderGrant].self, forKey: .folderGrants) ?? []
+        calendarGrants = try container.decodeIfPresent([CalendarGrant].self, forKey: .calendarGrants) ?? []
+        replyWithVoice = try container.decodeIfPresent(Bool.self, forKey: .replyWithVoice) ?? false
     }
 }
 
