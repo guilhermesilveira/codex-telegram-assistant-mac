@@ -89,7 +89,6 @@ final class AppController: ObservableObject {
             botStatus = .error("Informe o token criado pelo BotFather.")
             return
         }
-        saveToken()
         botStatus = .starting
         activity = "Validando o bot no Telegram…"
         Task {
