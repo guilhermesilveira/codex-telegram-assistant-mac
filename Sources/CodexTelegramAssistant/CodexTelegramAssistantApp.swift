@@ -8,6 +8,8 @@ struct CodexTelegramAssistantApp: App {
         WindowGroup {
             ContentView(controller: controller)
                 .task {
+                    controller.refreshModels()
+                    controller.refreshConversationCounts()
                     controller.autoStartIfConfigured()
                 }
         }

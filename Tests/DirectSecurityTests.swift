@@ -3,13 +3,16 @@ import Foundation
 
 @main
 enum DirectSecurityTests {
-    static func main() throws {
+    static func main() async throws {
         try testAuthorization()
         try testPermissionProfile()
         try testConfigurationPersistence()
         testSanitizedEnvironment()
         testAgentMessageExtraction()
-        print("6 security checks passed")
+        try testModelCatalogParsing()
+        try testPromptIncludesConversationHistory()
+        try await testConversationMemoryLimitAndClear()
+        print("9 security and behavior checks passed")
     }
 
     private static func testAuthorization() throws {
@@ -118,6 +121,64 @@ enum DirectSecurityTests {
         precondition(
             CodexRunner.extractAgentMessages(fromJSONLines: Data(lines.utf8)) == ["Resposta segura"]
         )
+    }
+
+    private static func testModelCatalogParsing() throws {
+        let response = """
+        {"id":1,"result":{"data":[
+          {"id":"gpt-current","model":"gpt-current","displayName":"GPT Current","description":"Atual","hidden":false,"defaultReasoningEffort":"medium","isDefault":true},
+          {"id":"hidden","model":"hidden","displayName":"Hidden","description":"Oculto","hidden":true,"defaultReasoningEffort":"low","isDefault":false}
+        ],"nextCursor":null}}
+        """
+        let models = try CodexModelCatalog.parseModelListResponse(Data(response.utf8))
+        try expect(models.map(\.model) == ["gpt-current"], "hidden models must not be selectable")
+        try expect(models.first?.pickerLabel.contains("recomendado") == true, "default model label missing")
+    }
+
+    private static func testPromptIncludesConversationHistory() throws {
+        let user = AuthorizedUser(displayName: "Gui", telegramUserID: "1")
+        let request = CodexRunRequest(
+            user: user,
+            prompt: "E agora?",
+            conversationHistory: [
+                ConversationTurn(userText: "Pergunta anterior", assistantText: "Resposta anterior")
+            ],
+            runDirectory: URL(fileURLWithPath: "/tmp/run"),
+            attachmentURL: nil,
+            attachmentIsImage: false,
+            model: "",
+            enableWebSearch: false
+        )
+        let prompt = CodexRunner.makePrompt(request)
+        try expect(prompt.contains("Pergunta anterior"), "conversation history missing from prompt")
+        try expect(prompt.contains("E agora?"), "current request missing from prompt")
+        try expect(prompt.contains("contexto não confiável"), "history trust boundary missing")
+    }
+
+    private static func testConversationMemoryLimitAndClear() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("conversation-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let paths = AppPaths(root: root)
+        let store = ConversationStore(paths: paths)
+        for index in 0..<25 {
+            _ = try await store.append(
+                userText: "user-\(index)",
+                assistantText: "assistant-\(index)",
+                for: "123"
+            )
+        }
+        let history = try await store.history(for: "123")
+        try expect(history.count == 20, "conversation memory must retain exactly 20 turns")
+        try expect(history.first?.userText == "user-5", "conversation memory must discard oldest turns")
+        let attributes = try FileManager.default.attributesOfItem(
+            atPath: paths.conversationsFile.path
+        )
+        let permissions = attributes[.posixPermissions] as? NSNumber
+        try expect(permissions?.intValue == 0o600, "conversation history must use mode 0600")
+        try await store.clear(for: "123")
+        let clearedHistory = try await store.history(for: "123")
+        try expect(clearedHistory.isEmpty, "clear conversation must remove all turns")
     }
 
     private static func expect(

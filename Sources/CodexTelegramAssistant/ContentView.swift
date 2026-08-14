@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var controller: AppController
+    @State private var conversationToClear: UUID?
 
     var body: some View {
         NavigationSplitView {
@@ -31,6 +32,26 @@ struct ContentView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 980, minHeight: 680)
+        .confirmationDialog(
+            "Limpar a conversa lembrada?",
+            isPresented: Binding(
+                get: { conversationToClear != nil },
+                set: { if !$0 { conversationToClear = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button("Limpar 20 interações", role: .destructive) {
+                if let conversationToClear {
+                    controller.clearConversation(for: conversationToClear)
+                }
+                conversationToClear = nil
+            }
+            Button("Cancelar", role: .cancel) {
+                conversationToClear = nil
+            }
+        } message: {
+            Text("O próximo pedido será enviado ao Codex sem o contexto das respostas anteriores desse usuário.")
+        }
     }
 
     private var sidebar: some View {
@@ -99,6 +120,24 @@ struct ContentView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                HStack(spacing: 16) {
+                    if controller.runningJobs > 0 {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                    Label(
+                        "\(controller.runningJobs) rodando",
+                        systemImage: "bolt.fill"
+                    )
+                    Label(
+                        "\(controller.queuedJobs) na fila",
+                        systemImage: "tray.full"
+                    )
+                    Spacer()
+                    Text("A fila recebe novos pedidos enquanto o Codex trabalha.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             .padding(8)
         }
@@ -125,10 +164,32 @@ struct ContentView: View {
                     )
                 }
                 HStack {
-                    Text("Modelo opcional")
-                    TextField("Vazio usa o padrão do Codex", text: $controller.configuration.model)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 280)
+                    Text("Modelo")
+                    Picker("Modelo", selection: $controller.configuration.model) {
+                        Text("Padrão recomendado do Codex").tag("")
+                        ForEach(controller.availableModels) { option in
+                            Text(option.pickerLabel).tag(option.model)
+                        }
+                        if !controller.configuration.model.isEmpty,
+                           !controller.availableModels.contains(where: {
+                               $0.model == controller.configuration.model
+                           }) {
+                            Text("\(controller.configuration.model) — configuração salva")
+                                .tag(controller.configuration.model)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 290)
+                    Button(action: controller.refreshModels) {
+                        if controller.isRefreshingModels {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                    }
+                    .disabled(controller.isRefreshingModels)
+                    .help("Atualizar modelos disponíveis")
                     Stepper(
                         "Anexos: \(controller.configuration.maximumAttachmentMegabytes) MB",
                         value: $controller.configuration.maximumAttachmentMegabytes,
@@ -143,6 +204,9 @@ struct ContentView: View {
                         )
                     )
                 }
+                Text(controller.modelCatalogStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .padding(8)
         }
@@ -169,6 +233,19 @@ struct ContentView: View {
                         "Também responder em áudio",
                         isOn: $controller.configuration.users[index].replyWithVoice
                     )
+                }
+
+                HStack {
+                    Label(
+                        "\(controller.conversationCount(for: userID)) de 20 interações lembradas",
+                        systemImage: "bubble.left.and.bubble.right"
+                    )
+                    .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Limpar conversa", role: .destructive) {
+                        conversationToClear = userID
+                    }
+                    .disabled(controller.conversationCount(for: userID) == 0)
                 }
 
                 HStack {

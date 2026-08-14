@@ -20,13 +20,16 @@ O aplicativo trata como não confiáveis:
 7. **Rede separada:** comandos locais ficam sem rede. Quando habilitada, a pesquisa usa a ferramenta web nativa do Codex.
 8. **Sem shell direto:** o texto do Telegram entra pelo `stdin` do `codex exec`; nunca é interpolado numa linha de shell.
 9. **Anexos controlados:** tamanho máximo configurável, nome local aleatório, permissões `0600` e remoção após o trabalho.
-10. **Fila sequencial:** apenas uma solicitação é processada por vez, com limite de 15 minutos.
+10. **Fila sequencial:** apenas uma solicitação é processada por vez, com limite de 15 minutos. Até 50 pedidos autorizados podem aguardar; os contadores da janela representam a fila local real.
+11. **Memória delimitada:** o histórico fica separado por `user_id`, usa permissão `0600`, conserva no máximo 20 pares de pergunta/resposta e pode ser apagado pela janela.
+12. **Modelos descobertos localmente:** o seletor consulta `model/list` no Codex App Server com ambiente filtrado e nunca recebe o token do Telegram.
 
 ## Limitações importantes
 
 - Permission profiles do Codex ainda são uma funcionalidade beta. O aplicativo deve ser testado novamente quando o Codex CLI for atualizado.
 - `:minimal` concede leitura ao conjunto de arquivos necessário para ferramentas comuns. Ele não equivale a uma VM vazia.
 - O modelo pode receber o conteúdo de arquivos autorizados para responder à solicitação. Permissão local de leitura não significa processamento totalmente offline.
+- As 20 interações lembradas também são reenviadas ao modelo como contexto em cada nova solicitação até o usuário limpar a conversa.
 - O Telegram Bot API não oferece chats secretos ponta a ponta.
 - Um usuário que controle uma conta Telegram autorizada pode solicitar qualquer ação que caiba nas permissões concedidas àquela conta.
 - Pastas de escrita permitem alterações persistentes. Backups e snapshots continuam recomendados.

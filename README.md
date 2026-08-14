@@ -16,6 +16,9 @@ Aplicativo macOS nativo que recebe mensagens privadas do Telegram, autoriza o re
 - Texto, imagens, documentos e mensagens de voz.
 - Transcrição de voz pelo framework Speech do macOS.
 - Resposta opcional também em áudio, usando `say` e `ffmpeg` locais.
+- Seletor preenchido dinamicamente pelos modelos visíveis da conta no Codex App Server.
+- Memória separada por usuário das últimas 20 interações, com botão para limpar.
+- Fila de até 50 solicitações enquanto uma execução está ativa, com contadores de trabalhos rodando e aguardando na janela.
 - Ambiente do processo Codex filtrado; o token do Telegram nunca é repassado.
 - Execução sequencial, limite de 15 minutos e limpeza dos anexos temporários depois da resposta.
 
@@ -34,6 +37,8 @@ open "$HOME/Applications/Assistente Codex Telegram.app"
 ```
 
 O aplicativo é instalado em `~/Applications`. Configurações e arquivos temporários ficam em `~/Library/Application Support/Codex Telegram Assistant`. O token não fica nessa pasta: ele permanece no Keychain.
+
+O histórico fica em `conversations.json`, com permissão local `0600`, separado pelo `user_id` do Telegram. Cada nova resposta conserva somente as 20 interações mais recentes daquele usuário.
 
 ## Configuração rápida
 

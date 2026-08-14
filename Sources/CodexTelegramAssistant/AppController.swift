@@ -13,12 +13,20 @@ final class AppController: ObservableObject {
     @Published var selectedUserID: UUID?
     @Published var isPairing = false
     @Published var launchAtLoginEnabled = false
+    @Published var availableModels: [CodexModelOption] = []
+    @Published var modelCatalogStatus = "Modelos ainda não consultados."
+    @Published var isRefreshingModels = false
+    @Published var runningJobs = 0
+    @Published var queuedJobs = 0
+    @Published var conversationCounts: [String: Int] = [:]
 
     let paths: AppPaths
     private let configurationStore: ConfigurationStore
     private let keychainStore: KeychainStore
     private let logger: EventLogger
     private let runner: CodexRunner
+    private let modelCatalog: CodexModelCatalog
+    private let conversationStore: ConversationStore
     private let service: TelegramBotService
     private var isInitializing = true
     private var pairingResetTask: Task<Void, Never>?
@@ -31,12 +39,15 @@ final class AppController: ObservableObject {
         configurationStore = ConfigurationStore(paths: paths)
         keychainStore = KeychainStore()
         runner = CodexRunner(paths: paths, logger: logger)
+        modelCatalog = CodexModelCatalog(runner: runner)
+        conversationStore = ConversationStore(paths: paths)
         service = TelegramBotService(
             paths: paths,
             runner: runner,
             transcriber: SpeechTranscriber(),
             voiceRenderer: VoiceRenderer(),
-            logger: logger
+            logger: logger,
+            conversationStore: conversationStore
         )
         configuration = (try? configurationStore.load()) ?? .empty
         botToken = (try? keychainStore.readToken()) ?? ""
@@ -93,6 +104,13 @@ final class AppController: ObservableObject {
                     },
                     statusHandler: { [weak self] message in
                         self?.activity = message
+                    },
+                    queueStatusHandler: { [weak self] running, queued in
+                        self?.runningJobs = running
+                        self?.queuedJobs = queued
+                    },
+                    conversationChangedHandler: { [weak self] telegramID, count in
+                        self?.conversationCounts[telegramID] = count
                     }
                 )
                 botStatus = .running(username: identity.username)
@@ -113,6 +131,8 @@ final class AppController: ObservableObject {
     func stopBot() {
         Task { await service.stop() }
         botStatus = .stopped
+        runningJobs = 0
+        queuedJobs = 0
         isPairing = false
         pairingResetTask?.cancel()
         activity = "Bot parado."
@@ -179,6 +199,62 @@ final class AppController: ObservableObject {
         panel.allowsMultipleSelection = false
         if panel.runModal() == .OK, let url = panel.url {
             configuration.codexExecutablePath = url.path
+            refreshModels()
+        }
+    }
+
+    func refreshModels() {
+        guard !isRefreshingModels else { return }
+        isRefreshingModels = true
+        modelCatalogStatus = "Consultando o Codex instalado…"
+        let configuredPath = configuration.codexExecutablePath
+        Task {
+            defer { isRefreshingModels = false }
+            do {
+                availableModels = try await modelCatalog.discover(
+                    configuredExecutablePath: configuredPath
+                )
+                modelCatalogStatus = "\(availableModels.count) modelos disponíveis nesta conta."
+            } catch {
+                modelCatalogStatus = error.localizedDescription
+            }
+        }
+    }
+
+    func refreshConversationCounts() {
+        let identifiers = configuration.users.map(\.telegramUserID)
+        Task {
+            do {
+                conversationCounts = try await conversationStore.counts(
+                    for: identifiers
+                )
+            } catch {
+                activity = "Não consegui ler o histórico: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    func conversationCount(for userID: UUID) -> Int {
+        guard let user = configuration.users.first(where: { $0.id == userID }) else {
+            return 0
+        }
+        return conversationCounts[
+            user.telegramUserID.trimmingCharacters(in: .whitespacesAndNewlines)
+        ] ?? 0
+    }
+
+    func clearConversation(for userID: UUID) {
+        guard let user = configuration.users.first(where: { $0.id == userID }) else { return }
+        let telegramID = user.telegramUserID
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            do {
+                try await conversationStore.clear(for: telegramID)
+                conversationCounts[telegramID] = 0
+                activity = "Conversa lembrada de \(user.displayName) foi limpa."
+            } catch {
+                activity = "Não consegui limpar a conversa: \(error.localizedDescription)"
+            }
         }
     }
 

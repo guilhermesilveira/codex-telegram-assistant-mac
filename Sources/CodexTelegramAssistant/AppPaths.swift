@@ -20,6 +20,7 @@ struct AppPaths {
 
     var configurationFile: URL { root.appendingPathComponent("config.json") }
     var runtimeStateFile: URL { root.appendingPathComponent("runtime-state.json") }
+    var conversationsFile: URL { root.appendingPathComponent("conversations.json") }
     var codexHome: URL { root.appendingPathComponent("CodexHome", isDirectory: true) }
     var runs: URL { root.appendingPathComponent("Runs", isDirectory: true) }
     var inbox: URL { root.appendingPathComponent("Inbox", isDirectory: true) }

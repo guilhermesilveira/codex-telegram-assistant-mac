@@ -66,6 +66,27 @@ struct BotIdentity: Equatable {
     var displayName: String
 }
 
+struct CodexModelOption: Codable, Equatable, Identifiable {
+    var id: String
+    var model: String
+    var displayName: String
+    var description: String
+    var hidden: Bool
+    var defaultReasoningEffort: String
+    var isDefault: Bool
+
+    var pickerLabel: String {
+        isDefault ? "\(displayName) — recomendado" : displayName
+    }
+}
+
+struct ConversationTurn: Codable, Equatable, Identifiable {
+    var id: UUID = UUID()
+    var timestamp: Date = Date()
+    var userText: String
+    var assistantText: String
+}
+
 enum BotStatus: Equatable {
     case stopped
     case starting

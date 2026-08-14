@@ -4,42 +4,60 @@ actor TelegramBotService {
     typealias ConfigurationProvider = @MainActor () -> AppConfiguration
     typealias PairingHandler = @MainActor (Int64, String) -> Void
     typealias StatusHandler = @MainActor (String) -> Void
+    typealias QueueStatusHandler = @MainActor (Int, Int) -> Void
+    typealias ConversationChangedHandler = @MainActor (String, Int) -> Void
+
+    private struct QueuedJob {
+        let message: PreparedTelegramMessage
+        let user: AuthorizedUser
+        let configuration: AppConfiguration
+    }
 
     private let paths: AppPaths
     private let runner: CodexRunner
     private let transcriber: SpeechTranscriber
     private let voiceRenderer: VoiceRenderer
     private let logger: EventLogger
+    private let conversationStore: ConversationStore
 
     private var api: TelegramAPI?
     private var pollingTask: Task<Void, Never>?
+    private var workerTask: Task<Void, Never>?
+    private var queuedJobs: [QueuedJob] = []
+    private var runningJobs = 0
     private var pairingDeadline: Date?
     private var configurationProvider: ConfigurationProvider?
     private var pairingHandler: PairingHandler?
     private var statusHandler: StatusHandler?
-    private var executablePath = ""
+    private var queueStatusHandler: QueueStatusHandler?
+    private var conversationChangedHandler: ConversationChangedHandler?
+    private let maximumQueuedJobs = 50
 
     init(
         paths: AppPaths,
         runner: CodexRunner,
         transcriber: SpeechTranscriber,
         voiceRenderer: VoiceRenderer,
-        logger: EventLogger
+        logger: EventLogger,
+        conversationStore: ConversationStore
     ) {
         self.paths = paths
         self.runner = runner
         self.transcriber = transcriber
         self.voiceRenderer = voiceRenderer
         self.logger = logger
+        self.conversationStore = conversationStore
     }
 
     func start(
         token: String,
         configurationProvider: @escaping ConfigurationProvider,
         pairingHandler: @escaping PairingHandler,
-        statusHandler: @escaping StatusHandler
+        statusHandler: @escaping StatusHandler,
+        queueStatusHandler: @escaping QueueStatusHandler,
+        conversationChangedHandler: @escaping ConversationChangedHandler
     ) async throws -> BotIdentity {
-        stop()
+        await stop()
         let api = try TelegramAPI(token: token)
         let identity = try await api.getMe()
         let configuration = await configurationProvider()
@@ -50,19 +68,26 @@ actor TelegramBotService {
         self.configurationProvider = configurationProvider
         self.pairingHandler = pairingHandler
         self.statusHandler = statusHandler
-        self.executablePath = configuration.codexExecutablePath
+        self.queueStatusHandler = queueStatusHandler
+        self.conversationChangedHandler = conversationChangedHandler
         logger.log("Bot iniciado como @\(identity.username).")
+        await emitQueueStatus()
         pollingTask = Task { [weak self] in
             await self?.pollLoop()
         }
         return identity
     }
 
-    func stop() {
+    func stop() async {
         pollingTask?.cancel()
         pollingTask = nil
+        workerTask?.cancel()
+        workerTask = nil
+        queuedJobs.removeAll()
+        runningJobs = 0
         api = nil
         pairingDeadline = nil
+        await emitQueueStatus()
         logger.log("Bot parado.")
     }
 
@@ -121,13 +146,68 @@ actor TelegramBotService {
             logger.log("Usuário \(message.senderID) pareado.")
             return
         case .authorized(let user):
+            await enqueue(message, user: user, configuration: configuration, api: api)
+        }
+    }
+
+    private func enqueue(
+        _ message: PreparedTelegramMessage,
+        user: AuthorizedUser,
+        configuration: AppConfiguration,
+        api: TelegramAPI
+    ) async {
+        guard queuedJobs.count < maximumQueuedJobs else {
+            try? await api.sendMessage(
+                chatID: message.chatID,
+                text: "A fila está cheia. Tente novamente quando alguma solicitação terminar."
+            )
+            logger.log("Fila cheia; mensagem recusada do usuário \(message.senderID).")
+            return
+        }
+        queuedJobs.append(QueuedJob(
+            message: message,
+            user: user,
+            configuration: configuration
+        ))
+        let waitsBehindRunningJob = runningJobs > 0 || queuedJobs.count > 1
+        let acknowledgement = waitsBehindRunningJob
+            ? "Recebi. Sua solicitação está na fila (posição \(queuedJobs.count))."
+            : "Recebi. Vou começar agora."
+        try? await api.sendMessage(chatID: message.chatID, text: acknowledgement)
+        await emitQueueStatus()
+        startWorkerIfNeeded()
+    }
+
+    private func startWorkerIfNeeded() {
+        guard workerTask == nil else { return }
+        workerTask = Task { [weak self] in
+            await self?.workerLoop()
+        }
+    }
+
+    private func workerLoop() async {
+        while !Task.isCancelled {
+            guard !queuedJobs.isEmpty, let api else {
+                workerTask = nil
+                runningJobs = 0
+                await emitQueueStatus()
+                return
+            }
+            let job = queuedJobs.removeFirst()
+            runningJobs = 1
+            await emitQueueStatus()
             await processAuthorized(
-                message,
-                user: user,
-                configuration: configuration,
+                job.message,
+                user: job.user,
+                configuration: job.configuration,
                 api: api
             )
+            runningJobs = 0
+            await emitQueueStatus()
         }
+        workerTask = nil
+        runningJobs = 0
+        await emitQueueStatus()
     }
 
     private func processAuthorized(
@@ -143,10 +223,7 @@ actor TelegramBotService {
                 withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o700]
             )
-            try? await api.sendMessage(
-                chatID: message.chatID,
-                text: "Recebi. Estou trabalhando nisso agora."
-            )
+            defer { try? FileManager.default.removeItem(at: runDirectory) }
             try? await api.sendTyping(chatID: message.chatID)
             await emitStatus("Atendendo \(user.displayName)…")
 
@@ -182,9 +259,18 @@ actor TelegramBotService {
                 return
             }
 
+            let history: [ConversationTurn]
+            do {
+                history = try await conversationStore.history(for: user.telegramUserID)
+            } catch {
+                history = []
+                logger.log("Histórico indisponível para \(user.telegramUserID): \(error.localizedDescription)")
+            }
+
             let request = CodexRunRequest(
                 user: user,
                 prompt: prompt,
+                conversationHistory: history,
                 runDirectory: runDirectory,
                 attachmentURL: attachmentURL,
                 attachmentIsImage: attachmentIsImage,
@@ -193,11 +279,23 @@ actor TelegramBotService {
             )
             let response = try await runner.run(
                 request,
-                configuredExecutablePath: executablePath
+                configuredExecutablePath: configuration.codexExecutablePath
             ) { [weak self] progress in
                 Task { await self?.emitStatus(progress) }
             }
             try await api.sendMessage(chatID: message.chatID, text: response)
+            do {
+                let count = try await conversationStore.append(
+                    userText: prompt,
+                    assistantText: response,
+                    for: user.telegramUserID
+                )
+                if let conversationChangedHandler {
+                    await conversationChangedHandler(user.telegramUserID, count)
+                }
+            } catch {
+                logger.log("Não foi possível salvar o histórico de \(user.telegramUserID): \(error.localizedDescription)")
+            }
             if user.replyWithVoice {
                 do {
                     let voiceURL = try await voiceRenderer.render(text: response, in: runDirectory)
@@ -215,10 +313,15 @@ actor TelegramBotService {
             )
             await emitStatus("Falha: \(error.localizedDescription)")
         }
-        try? FileManager.default.removeItem(at: runDirectory)
     }
 
     private func emitStatus(_ message: String) async {
         if let statusHandler { await statusHandler(message) }
+    }
+
+    private func emitQueueStatus() async {
+        if let queueStatusHandler {
+            await queueStatusHandler(runningJobs, queuedJobs.count)
+        }
     }
 }

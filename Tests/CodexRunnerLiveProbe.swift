@@ -33,6 +33,7 @@ enum CodexRunnerLiveProbe {
         let request = CodexRunRequest(
             user: user,
             prompt: "Leia input.txt na pasta de somente leitura. Crie output.txt na pasta de escrita contendo exatamente o mesmo texto. Responda apenas PROBE_OK depois de concluir.",
+            conversationHistory: [],
             runDirectory: run,
             attachmentURL: nil,
             attachmentIsImage: false,
