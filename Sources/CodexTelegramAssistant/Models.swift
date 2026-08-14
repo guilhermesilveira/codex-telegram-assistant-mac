@@ -217,11 +217,25 @@ struct BotHelpContent {
         ].contains(normalized)
     }
 
-    static func message(for user: AuthorizedUser) -> String {
+    static func message(
+        for user: AuthorizedUser,
+        serviceAccountEmail: String? = nil
+    ) -> String {
+        let setupDetails: String
+        if let serviceAccountEmail, !serviceAccountEmail.isEmpty {
+            setupDetails = """
+            Abra o Google Calendar: https://calendar.google.com/calendar/
+            Compartilhe o calendário com: \(serviceAccountEmail)
+            """
+        } else {
+            setupDetails = "Abra o Google Calendar: https://calendar.google.com/calendar/"
+        }
         let calendarStatus: String
         if user.calendarGrants.isEmpty {
             calendarStatus = """
             Google Calendar ainda não está habilitado para você. O administrador pode compartilhar calendários com a service account no Google e liberar cada um como leitura ou leitura/escrita no aplicativo do Mac.
+
+            \(setupDetails)
             """
         } else {
             let calendars = user.calendarGrants

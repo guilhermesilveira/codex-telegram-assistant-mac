@@ -279,9 +279,13 @@ actor TelegramBotService {
             }
 
             if BotHelpContent.isHelpRequest(prompt) {
+                let serviceAccountEmail = try? await googleCalendar.serviceAccountEmail()
                 try await api.sendMessage(
                     chatID: message.chatID,
-                    text: BotHelpContent.message(for: user)
+                    text: BotHelpContent.message(
+                        for: user,
+                        serviceAccountEmail: serviceAccountEmail
+                    )
                 )
                 return
             }
@@ -387,6 +391,7 @@ actor TelegramBotService {
             let response = user.calendarGrants.isEmpty
                 ? "Você ainda não tem calendários autorizados. Configure-os no aplicativo do Mac."
                 : user.calendarGrants.map { "• \($0.displayName): \($0.access.title)" }.joined(separator: "\n")
+                    + "\n\nAbrir Google Calendar: https://calendar.google.com/calendar/"
             try? await api.sendMessage(chatID: chatID, text: response)
             return true
         }
@@ -463,7 +468,8 @@ actor TelegramBotService {
                 ? "Nenhum compromisso."
                 : events.map { event in
                     let identifier = grant.access == .write ? " — ID `\(event.id)`" : ""
-                    return "• \(Self.eventDateFormatter.string(from: event.start)) — \(event.summary)\(identifier)"
+                    let link = event.htmlLink.map { "\n  \($0)" } ?? ""
+                    return "• \(Self.eventDateFormatter.string(from: event.start)) — \(event.summary)\(identifier)\(link)"
                 }.joined(separator: "\n")
             sections.append("\(grant.displayName):\n\(lines)")
         }

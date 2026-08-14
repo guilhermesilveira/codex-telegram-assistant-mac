@@ -235,9 +235,14 @@ enum DirectSecurityTests {
         try expect(BotHelpContent.isHelpRequest("O que você faz?"), "natural help request must be recognized")
         try expect(!BotHelpContent.isHelpRequest("Me ajuda a revisar este texto"), "ordinary tasks must not be intercepted as help")
         let user = AuthorizedUser(displayName: "Gui", telegramUserID: "1")
-        let message = BotHelpContent.message(for: user)
+        let message = BotHelpContent.message(
+            for: user,
+            serviceAccountEmail: "atlas-calendar@example.iam.gserviceaccount.com"
+        )
         try expect(message.contains("Google Calendar"), "help must advertise Google Calendar")
         try expect(message.contains("leitura ou leitura/escrita"), "help must explain calendar permissions")
+        try expect(message.contains("https://calendar.google.com/calendar/"), "help must include a clickable Calendar link")
+        try expect(message.contains("atlas-calendar@example.iam.gserviceaccount.com"), "help must include the sharing identity")
     }
 
     private static func expect(
