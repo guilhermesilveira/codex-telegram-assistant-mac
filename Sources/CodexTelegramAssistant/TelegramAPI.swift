@@ -164,6 +164,16 @@ actor TelegramAPI {
         )
     }
 
+    func setCommands(_ commands: [TelegramBotCommand]) async throws {
+        let _: Bool = try await call(
+            "setMyCommands",
+            body: SetMyCommandsBody(
+                commands: commands,
+                scope: BotCommandScopeAllPrivateChats()
+            )
+        )
+    }
+
     func getUpdates(offset: Int64?, timeout: Int = 25) async throws -> [PreparedTelegramMessage] {
         let updates: [TelegramUpdateDTO] = try await call(
             "getUpdates",
@@ -366,6 +376,15 @@ private struct EmptyBody: Encodable {}
 private struct DeleteWebhookBody: Encodable {
     let dropPendingUpdates: Bool
     enum CodingKeys: String, CodingKey { case dropPendingUpdates = "drop_pending_updates" }
+}
+
+private struct BotCommandScopeAllPrivateChats: Encodable {
+    let type = "all_private_chats"
+}
+
+private struct SetMyCommandsBody: Encodable {
+    let commands: [TelegramBotCommand]
+    let scope: BotCommandScopeAllPrivateChats
 }
 
 private struct GetUpdatesBody: Encodable {

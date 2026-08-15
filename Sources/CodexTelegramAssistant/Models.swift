@@ -160,6 +160,47 @@ struct NewSessionCommand {
     }
 }
 
+struct TelegramBotCommand: Codable, Equatable {
+    var command: String
+    var description: String
+}
+
+enum BotCommandCatalog {
+    static let menuCommands = [
+        TelegramBotCommand(
+            command: "ajuda",
+            description: "Mostra comandos, exemplos e recursos"
+        ),
+        TelegramBotCommand(
+            command: "calendarios",
+            description: "Lista seus calendários autorizados"
+        ),
+        TelegramBotCommand(
+            command: "nova_sessao",
+            description: "Começa uma nova sessão do Codex"
+        )
+    ]
+
+    static let helpText = """
+    Comandos disponíveis:
+    • /ajuda — mostra esta ajuda, exemplos e recursos (`/help` e `/start` também funcionam).
+    • /calendarios — lista os calendários autorizados para você.
+    • /nova_sessao — encerra o contexto atual; a próxima mensagem começa uma nova sessão do Codex.
+
+    O Google Calendar também funciona em linguagem natural: você pode perguntar pelos compromissos, pedir para criar um evento ou excluir um evento pelo ID. Criações e exclusões exigem uma resposta separada no formato `CONFIRMAR código`.
+    """
+
+    static let codexInstructions = """
+    Você está conversando com esta pessoa através do Assistente Codex no Telegram.
+    A camada do bot oferece estes comandos, processados antes de uma solicitação chegar ao Codex:
+    - /ajuda: mostra comandos, exemplos e recursos. /help e /start são atalhos equivalentes.
+    - /calendarios: lista os calendários autorizados para o usuário.
+    - /nova_sessao: encerra o contexto atual; a mensagem seguinte começa outra sessão do Codex.
+    Operações de Google Calendar são pedidas em linguagem natural. Criar e excluir eventos exige depois `CONFIRMAR código`.
+    Se a pessoa perguntar quais comandos, funções de bot ou recursos de calendário existem, explique exatamente esta lista e não invente outros comandos.
+    """
+}
+
 enum BotStatus: Equatable {
     case stopped
     case starting
@@ -254,8 +295,10 @@ struct BotHelpContent {
         .trimmingCharacters(in: .whitespacesAndNewlines)
         .trimmingCharacters(in: CharacterSet(charactersIn: "?!."))
         return [
-            "/help", "/ajuda", "help", "ajuda", "como usar",
-            "como funciona", "o que voce faz", "quais sao suas funcoes"
+            "/start", "/help", "/ajuda", "help", "ajuda", "como usar",
+            "como funciona", "o que voce faz", "quais sao suas funcoes",
+            "comandos", "quais comandos", "quais comandos voce suporta",
+            "que comandos voce suporta", "quais sao os comandos"
         ].contains(normalized)
     }
 
@@ -301,8 +344,7 @@ struct BotHelpContent {
         • “Quais são meus compromissos amanhã?”
         • “Marque Dentista amanhã às 14h no calendário Pessoal.”
 
-        Use /calendarios para ver os calendários liberados para você.
-        Para encerrar o contexto atual e começar outra conversa, envie /nova_sessao ou NOVA SESSÃO.
+        \(BotCommandCatalog.helpText)
         """
     }
 }

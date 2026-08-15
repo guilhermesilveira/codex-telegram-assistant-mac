@@ -41,6 +41,7 @@ Fora da janela de 60 segundos, mensagens de IDs desconhecidos são descartadas s
 
 Cada usuário autorizado conversa com uma sessão própria do Codex. As mensagens seguintes retomam essa mesma sessão automaticamente.
 
+- Digite `/` no Telegram para abrir o menu com `/ajuda`, `/calendarios` e `/nova_sessao`.
 - Envie `/nova_sessao` ou `NOVA SESSÃO` para encerrar o vínculo atual e fazer a próxima mensagem iniciar uma conversa nova.
 - O bot avisa quando o Codex registra uma compactação automática de uma sessão longa.
 - Comandos determinísticos do bot, como ajuda e operações de calendário, não criam turnos na sessão principal.

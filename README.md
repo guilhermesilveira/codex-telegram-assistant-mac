@@ -19,6 +19,7 @@ Aplicativo macOS nativo que recebe mensagens privadas do Telegram, autoriza o re
 - Seletor preenchido dinamicamente pelos modelos visíveis da conta no Codex App Server.
 - Uma sessão persistente do Codex por usuário, retomada entre mensagens sem reconstituir o histórico manualmente.
 - Comando `/nova_sessao` ou `NOVA SESSÃO` e botão no Mac para começar outro contexto.
+- Menu nativo de comandos no Telegram: ao digitar `/`, aparecem `/ajuda`, `/calendarios` e `/nova_sessao`.
 - Aviso no Telegram quando o Codex registrar uma compactação automática da sessão.
 - Fila de até 50 solicitações enquanto uma execução está ativa, com contadores de trabalhos rodando e aguardando na janela.
 - Google Calendar por service account, com calendários e acesso de leitura/escrita separados por usuário do Telegram.
@@ -45,6 +46,8 @@ O aplicativo é instalado em `~/Applications`. Configurações e arquivos tempor
 O vínculo entre cada `user_id` do Telegram e sua sessão do Codex fica em `codex-sessions.json`, com permissão local `0600`. O histórico completo da sessão é mantido pelo próprio Codex dentro do `CodexHome` isolado do aplicativo. Na primeira execução desta versão, as até 20 interações do formato antigo são importadas uma única vez para a nova sessão.
 
 Para começar outra conversa sem reaproveitar o contexto anterior, envie `/nova_sessao` ou `NOVA SESSÃO` ao bot. A sessão anterior continua armazenada localmente, mas deixa de ser retomada pelo bot.
+
+Ao iniciar, o aplicativo registra o menu de comandos nos chats privados do Telegram. O Codex também recebe a descrição desses comandos em cada solicitação, para responder corretamente quando a pessoa perguntar pelos recursos do bot.
 
 ## Configuração rápida
 

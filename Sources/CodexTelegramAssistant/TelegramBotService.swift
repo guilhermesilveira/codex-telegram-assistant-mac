@@ -84,6 +84,12 @@ actor TelegramBotService {
         let api = try TelegramAPI(token: token)
         let identity = try await api.getMe()
         let configuration = await configurationProvider()
+        do {
+            try await api.setCommands(BotCommandCatalog.menuCommands)
+            logger.log("Comandos do menu do Telegram registrados.")
+        } catch {
+            logger.log("Não foi possível registrar os comandos do Telegram: \(error.localizedDescription)")
+        }
         try await api.deleteWebhook(
             dropPendingUpdates: configuration.discardPendingMessagesOnStart
         )

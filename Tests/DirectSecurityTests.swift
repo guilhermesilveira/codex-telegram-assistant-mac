@@ -192,6 +192,8 @@ enum DirectSecurityTests {
         try expect(prompt.contains("Pergunta anterior"), "legacy conversation history missing from bootstrap prompt")
         try expect(prompt.contains("E agora?"), "current request missing from prompt")
         try expect(prompt.contains("contexto não confiável"), "history trust boundary missing")
+        try expect(prompt.contains("/calendarios"), "Codex prompt must explain Telegram commands")
+        try expect(prompt.contains("CONFIRMAR código"), "Codex prompt must explain Calendar confirmation")
     }
 
     private static func testPersistentSessionStoreAndReset() async throws {
@@ -280,7 +282,9 @@ enum DirectSecurityTests {
 
     private static func testHelpExplainsCalendarSetup() throws {
         try expect(BotHelpContent.isHelpRequest("/help"), "Telegram /help must be recognized")
+        try expect(BotHelpContent.isHelpRequest("/start"), "Telegram /start must be recognized")
         try expect(BotHelpContent.isHelpRequest("O que você faz?"), "natural help request must be recognized")
+        try expect(BotHelpContent.isHelpRequest("Quais comandos você suporta?"), "natural command-list request must be recognized")
         try expect(!BotHelpContent.isHelpRequest("Me ajuda a revisar este texto"), "ordinary tasks must not be intercepted as help")
         let user = AuthorizedUser(displayName: "Gui", telegramUserID: "1")
         let message = BotHelpContent.message(
@@ -292,6 +296,15 @@ enum DirectSecurityTests {
         try expect(message.contains("https://calendar.google.com/calendar/"), "help must include a clickable Calendar link")
         try expect(message.contains("atlas-calendar@example.iam.gserviceaccount.com"), "help must include the sharing identity")
         try expect(message.contains("/nova_sessao"), "help must explain how to start a new Codex session")
+        try expect(message.contains("/ajuda") && message.contains("/calendarios"), "help must list every primary Telegram command")
+        let commands = BotCommandCatalog.menuCommands
+        try expect(commands.map(\.command) == ["ajuda", "calendarios", "nova_sessao"], "Telegram command menu must match help")
+        try expect(Set(commands.map(\.command)).count == commands.count, "Telegram menu commands must be unique")
+        try expect(commands.allSatisfy {
+            $0.command.range(of: #"^[a-z0-9_]{1,32}$"#, options: .regularExpression) != nil
+                && !$0.description.isEmpty
+                && $0.description.count <= 256
+        }, "Telegram menu commands must satisfy Bot API constraints")
     }
 
     private static func expect(
