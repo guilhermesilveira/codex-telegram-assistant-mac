@@ -2,6 +2,8 @@
 
 Aplicativo macOS nativo que recebe mensagens privadas do Telegram, autoriza o remetente pelo `user_id` numérico e executa cada solicitação no Codex CLI com permissões de arquivos diferentes para cada usuário.
 
+A interface segue o design system nativo do macOS para utilitários operacionais: visão geral para estado e configurações globais, sidebar para a coleção de usuários, detalhe separado para permissões, SF Symbols, cor de destaque do sistema e cores semânticas para sucesso, atenção e erro. A especificação completa está em [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md).
+
 ## O que já funciona
 
 - Token do Telegram armazenado no Keychain do macOS.
