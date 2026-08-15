@@ -7,7 +7,7 @@ Aplicativo macOS nativo que recebe mensagens privadas do Telegram, autoriza o re
 - Token do Telegram armazenado no Keychain do macOS.
 - Long polling oficial da Telegram Bot API, sem servidor público ou porta aberta.
 - Rejeição silenciosa de usuários desconhecidos e de qualquer chat que não seja privado.
-- Pareamento temporário de 60 segundos para descobrir o `user_id` sem usar bots de terceiros.
+- Pareamento temporário por código de 8 dígitos para descobrir o `user_id` sem usar bots de terceiros.
 - Pastas de somente leitura e de leitura/escrita configuradas por usuário.
 - Arrastar pastas para a janela ou selecioná-las pelo Finder.
 - Perfil de permissões do Codex gerado separadamente para cada solicitação.
@@ -50,8 +50,8 @@ Para compartilhar calendários, consulte [docs/GOOGLE_CALENDAR_SETUP.md](docs/GO
 1. Crie o bot com o `@BotFather`.
 2. Cole o token no campo seguro do aplicativo e salve no Keychain.
 3. Inicie o bot.
-4. Clique em **Parear próximo usuário (60s)**.
-5. No celular, mande uma mensagem privada para o bot.
+4. Clique em **Gerar código de pareamento**.
+5. No celular, envie `/parear CODIGO` em uma conversa privada com o bot.
 6. Selecione o usuário recém-criado e adicione suas pastas.
 7. Escolha **Somente leitura** ou **Leitura e escrita** para cada pasta.
 

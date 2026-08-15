@@ -28,7 +28,7 @@ enum DirectSecurityTests {
                 configuration: configuration,
                 senderID: 123456789,
                 chatType: "private",
-                pairingEnabled: false
+                pairingCodeMatches: false
             ) == .authorized(user),
             "authorized private user must pass"
         )
@@ -37,7 +37,7 @@ enum DirectSecurityTests {
                 configuration: configuration,
                 senderID: 123456789,
                 chatType: "group",
-                pairingEnabled: true
+                pairingCodeMatches: true
             ) == .rejected,
             "groups must always be rejected"
         )
@@ -46,9 +46,28 @@ enum DirectSecurityTests {
                 configuration: .empty,
                 senderID: 42,
                 chatType: "private",
-                pairingEnabled: true
+                pairingCodeMatches: true
             ) == .pairingCandidate,
-            "pairing must accept one private candidate"
+            "pairing must accept a private candidate with the exact code"
+        )
+        try expect(
+            AuthorizationPolicy.decide(
+                configuration: .empty,
+                senderID: 42,
+                chatType: "private",
+                pairingCodeMatches: false
+            ) == .rejected,
+            "pairing must reject an unknown user without the exact code"
+        )
+        try expect(
+            PairingCode.matches(messageText: "/parear 12345678", code: "12345678"),
+            "pairing command must accept the exact code"
+        )
+        try expect(
+            !PairingCode.matches(messageText: "oi", code: "12345678")
+                && !PairingCode.matches(messageText: "/parear 87654321", code: "12345678")
+                && !PairingCode.matches(messageText: "/parear 12345678 agora", code: "12345678"),
+            "pairing command must reject ordinary messages, wrong codes, and extra arguments"
         )
     }
 

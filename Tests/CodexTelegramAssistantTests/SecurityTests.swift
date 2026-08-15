@@ -20,7 +20,7 @@ final class SecurityTests: XCTestCase {
                 configuration: configuration,
                 senderID: 123456789,
                 chatType: "private",
-                pairingEnabled: false
+                pairingCodeMatches: false
             ),
             .authorized(user)
         )
@@ -29,7 +29,7 @@ final class SecurityTests: XCTestCase {
                 configuration: configuration,
                 senderID: 123456789,
                 chatType: "group",
-                pairingEnabled: true
+                pairingCodeMatches: true
             ),
             .rejected
         )
@@ -38,7 +38,7 @@ final class SecurityTests: XCTestCase {
                 configuration: configuration,
                 senderID: 987654321,
                 chatType: "private",
-                pairingEnabled: false
+                pairingCodeMatches: false
             ),
             .rejected
         )
@@ -50,10 +50,22 @@ final class SecurityTests: XCTestCase {
                 configuration: .empty,
                 senderID: 42,
                 chatType: "private",
-                pairingEnabled: true
+                pairingCodeMatches: true
             ),
             .pairingCandidate
         )
+        XCTAssertEqual(
+            AuthorizationPolicy.decide(
+                configuration: .empty,
+                senderID: 42,
+                chatType: "private",
+                pairingCodeMatches: false
+            ),
+            .rejected
+        )
+        XCTAssertTrue(PairingCode.matches(messageText: "/parear 12345678", code: "12345678"))
+        XCTAssertFalse(PairingCode.matches(messageText: "oi", code: "12345678"))
+        XCTAssertFalse(PairingCode.matches(messageText: "/parear 87654321", code: "12345678"))
     }
 
     func testPermissionProfileDeniesRootAndSeparatesReadFromWrite() throws {

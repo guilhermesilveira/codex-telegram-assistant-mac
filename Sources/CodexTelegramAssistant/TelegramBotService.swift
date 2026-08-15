@@ -13,6 +13,11 @@ actor TelegramBotService {
         let configuration: AppConfiguration
     }
 
+    private struct PairingSession {
+        let code: String
+        let deadline: Date
+    }
+
     private enum PendingCalendarAction {
         case create(grant: CalendarGrant, title: String, start: Date, end: Date)
         case delete(grant: CalendarGrant, eventID: String)
@@ -39,7 +44,7 @@ actor TelegramBotService {
     private var workerTask: Task<Void, Never>?
     private var queuedJobs: [QueuedJob] = []
     private var runningJobs = 0
-    private var pairingDeadline: Date?
+    private var pairingSession: PairingSession?
     private var configurationProvider: ConfigurationProvider?
     private var pairingHandler: PairingHandler?
     private var statusHandler: StatusHandler?
@@ -105,14 +110,19 @@ actor TelegramBotService {
         pendingCalendarConfirmations.removeAll()
         runningJobs = 0
         api = nil
-        pairingDeadline = nil
+        pairingSession = nil
         await emitQueueStatus()
         logger.log("Bot parado.")
     }
 
-    func enablePairing(for seconds: TimeInterval = 60) {
-        pairingDeadline = Date().addingTimeInterval(seconds)
-        logger.log("Pareamento habilitado por \(Int(seconds)) segundos.")
+    func enablePairing(for seconds: TimeInterval = 60) -> String {
+        let code = PairingCode.generate()
+        pairingSession = PairingSession(
+            code: code,
+            deadline: Date().addingTimeInterval(seconds)
+        )
+        logger.log("Pareamento por código habilitado por \(Int(seconds)) segundos.")
+        return code
     }
 
     private func pollLoop() async {
@@ -141,12 +151,17 @@ actor TelegramBotService {
     private func handle(_ message: PreparedTelegramMessage, api: TelegramAPI) async {
         guard let configurationProvider else { return }
         let configuration = await configurationProvider()
-        let pairingEnabled = pairingDeadline.map { $0 > Date() } ?? false
+        if let pairingSession, pairingSession.deadline <= Date() {
+            self.pairingSession = nil
+        }
+        let pairingCodeMatches = pairingSession.map {
+            PairingCode.matches(messageText: message.text, code: $0.code)
+        } ?? false
         let decision = AuthorizationPolicy.decide(
             configuration: configuration,
             senderID: message.senderID,
             chatType: message.chatType,
-            pairingEnabled: pairingEnabled
+            pairingCodeMatches: pairingCodeMatches
         )
 
         switch decision {
@@ -154,7 +169,7 @@ actor TelegramBotService {
             logger.log("Mensagem rejeitada de usuário não autorizado \(message.senderID).")
             return
         case .pairingCandidate:
-            pairingDeadline = nil
+            pairingSession = nil
             if let pairingHandler {
                 await pairingHandler(message.senderID, message.senderName)
             }

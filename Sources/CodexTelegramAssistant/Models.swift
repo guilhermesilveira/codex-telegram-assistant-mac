@@ -190,7 +190,7 @@ struct AuthorizationPolicy {
         configuration: AppConfiguration,
         senderID: Int64,
         chatType: String,
-        pairingEnabled: Bool
+        pairingCodeMatches: Bool
     ) -> AuthorizationDecision {
         guard chatType == "private" else { return .rejected }
         if let user = configuration.authorizedUser(
@@ -199,7 +199,22 @@ struct AuthorizationPolicy {
         ) {
             return .authorized(user)
         }
-        return pairingEnabled ? .pairingCandidate : .rejected
+        return pairingCodeMatches ? .pairingCandidate : .rejected
+    }
+}
+
+struct PairingCode {
+    static func generate() -> String {
+        String(Int.random(in: 10_000_000...99_999_999))
+    }
+
+    static func matches(messageText: String?, code: String) -> Bool {
+        guard let messageText else { return false }
+        let parts = messageText
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0.isWhitespace })
+        guard parts.count == 2 else { return false }
+        return parts[0].lowercased() == "/parear" && parts[1] == Substring(code)
     }
 }
 

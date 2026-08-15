@@ -29,9 +29,9 @@ O aplicativo usa long polling. Ele não abre portas no Mac e não precisa de dom
 
 ## 3. Cadastrar seu usuário sem expor o ID
 
-1. Clique em **Parear próximo usuário (60s)** no Mac.
-2. No celular, abra a conversa privada com o bot e envie `oi`.
-3. O aplicativo adicionará automaticamente o seu `user_id` numérico.
+1. Clique em **Gerar código de pareamento** no Mac.
+2. No celular, abra a conversa privada com o bot e envie `/parear CODIGO`, usando os 8 dígitos exibidos no aplicativo.
+3. O aplicativo adicionará o seu `user_id` numérico somente se o código estiver correto e ainda dentro dos 60 segundos.
 4. O bot confirmará o pareamento.
 5. Repita o processo presencialmente para cada pessoa que você queira autorizar.
 

@@ -12,7 +12,7 @@ O aplicativo trata como não confiáveis:
 ## Controles implementados
 
 1. **Autorização antes do conteúdo:** `chat.type` deve ser `private` e `from.id` deve constar na configuração. A checagem acontece antes de baixar anexos ou invocar o Codex.
-2. **Pareamento deliberado:** um desconhecido só pode ser cadastrado durante uma janela local de 60 segundos aberta no Mac.
+2. **Pareamento deliberado:** um desconhecido só pode ser cadastrado ao enviar o código temporário de 8 dígitos exibido no Mac durante a janela de 60 segundos.
 3. **Segredo separado:** o token do Telegram fica no Keychain. O ambiente entregue ao Codex contém apenas variáveis não secretas explicitamente permitidas.
 4. **Codex isolado:** a aplicação usa um `CODEX_HOME` próprio e uma configuração gerada. Ela não herda o `sandbox_mode`, plugins, MCPs ou regras do Codex pessoal do usuário.
 5. **Negação por padrão:** o perfil define `:root = deny`, reabre apenas `:minimal`, a pasta temporária da execução e os caminhos concedidos ao usuário.

@@ -12,6 +12,7 @@ final class AppController: ObservableObject {
     @Published var activity = "Pronto para configurar."
     @Published var selectedUserID: UUID?
     @Published var isPairing = false
+    @Published var pairingCode = ""
     @Published var launchAtLoginEnabled = false
     @Published var availableModels: [CodexModelOption] = []
     @Published var modelCatalogStatus = "Modelos ainda não consultados."
@@ -164,6 +165,7 @@ final class AppController: ObservableObject {
         runningJobs = 0
         queuedJobs = 0
         isPairing = false
+        pairingCode = ""
         pairingResetTask?.cancel()
         activity = "Bot parado."
     }
@@ -174,13 +176,21 @@ final class AppController: ObservableObject {
             return
         }
         isPairing = true
-        activity = "Pareamento aberto por 60 segundos. Envie qualquer mensagem privada ao bot."
-        Task { await service.enablePairing(for: 60) }
+        pairingCode = ""
+        activity = "Gerando código de pareamento…"
+        Task { [weak self] in
+            guard let self else { return }
+            let code = await service.enablePairing(for: 60)
+            guard self.isPairing else { return }
+            self.pairingCode = code
+            self.activity = "No Telegram, envie /parear \(code) ao bot em até 60 segundos."
+        }
         pairingResetTask?.cancel()
         pairingResetTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 60_000_000_000)
             guard !Task.isCancelled else { return }
             self?.isPairing = false
+            self?.pairingCode = ""
             self?.activity = "Tempo de pareamento encerrado."
         }
     }
@@ -381,6 +391,7 @@ final class AppController: ObservableObject {
 
     private func completePairing(telegramID: Int64, name: String) {
         isPairing = false
+        pairingCode = ""
         pairingResetTask?.cancel()
         if let existing = configuration.users.first(where: {
             $0.parsedTelegramUserID == telegramID

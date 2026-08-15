@@ -113,13 +113,16 @@ struct ContentView: View {
                     }
                 }
                 HStack {
-                    Button(controller.isPairing ? "Aguardando mensagem…" : "Parear próximo usuário (60s)") {
+                    Button(controller.isPairing ? "Código ativo por 60s" : "Gerar código de pareamento") {
                         controller.beginPairing()
                     }
                     .disabled(!controller.botStatus.isRunning || controller.isPairing)
-                    Text("O próximo usuário que escrever em conversa privada será adicionado.")
+                    Text(controller.pairingCode.isEmpty
+                         ? "O usuário deverá enviar o código ao bot em conversa privada."
+                         : "Envie /parear \(controller.pairingCode) ao bot.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                 }
                 HStack(spacing: 16) {
                     if controller.runningJobs > 0 {
@@ -135,9 +138,6 @@ struct ContentView: View {
                         systemImage: "tray.full"
                     )
                     Spacer()
-                    Text("A fila recebe novos pedidos enquanto o Codex trabalha.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
             }
             .padding(8)
