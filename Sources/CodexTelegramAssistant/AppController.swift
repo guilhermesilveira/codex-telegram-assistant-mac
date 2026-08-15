@@ -19,7 +19,7 @@ final class AppController: ObservableObject {
     @Published var isRefreshingModels = false
     @Published var runningJobs = 0
     @Published var queuedJobs = 0
-    @Published var conversationCounts: [String: Int] = [:]
+    @Published var sessionTurnCounts: [String: Int] = [:]
     @Published var googleCalendarEmail = ""
     @Published var googleCalendarStatus = "Verificando credencial…"
     @Published var calendarVerification: [UUID: String] = [:]
@@ -30,7 +30,7 @@ final class AppController: ObservableObject {
     private let logger: EventLogger
     private let runner: CodexRunner
     private let modelCatalog: CodexModelCatalog
-    private let conversationStore: ConversationStore
+    private let sessionStore: CodexSessionStore
     private let googleCalendar: GoogleCalendarService
     private let service: TelegramBotService
     private var isInitializing = true
@@ -45,7 +45,7 @@ final class AppController: ObservableObject {
         keychainStore = KeychainStore()
         runner = CodexRunner(paths: paths, logger: logger)
         modelCatalog = CodexModelCatalog(runner: runner)
-        conversationStore = ConversationStore(paths: paths)
+        sessionStore = CodexSessionStore(paths: paths)
         googleCalendar = GoogleCalendarService(
             credentialURL: paths.googleCalendarCredentialFile
         )
@@ -55,7 +55,7 @@ final class AppController: ObservableObject {
             transcriber: SpeechTranscriber(),
             voiceRenderer: VoiceRenderer(),
             logger: logger,
-            conversationStore: conversationStore,
+            sessionStore: sessionStore,
             googleCalendar: googleCalendar
         )
         configuration = (try? configurationStore.load()) ?? .empty
@@ -117,8 +117,8 @@ final class AppController: ObservableObject {
                         self?.runningJobs = running
                         self?.queuedJobs = queued
                     },
-                    conversationChangedHandler: { [weak self] telegramID, count in
-                        self?.conversationCounts[telegramID] = count
+                    sessionChangedHandler: { [weak self] telegramID, count in
+                        self?.sessionTurnCounts[telegramID] = count
                     }
                 )
                 botStatus = .running(username: identity.username)
@@ -261,15 +261,15 @@ final class AppController: ObservableObject {
         }
     }
 
-    func refreshConversationCounts() {
+    func refreshSessionCounts() {
         let identifiers = configuration.users.map(\.telegramUserID)
         Task {
             do {
-                conversationCounts = try await conversationStore.counts(
+                sessionTurnCounts = try await sessionStore.counts(
                     for: identifiers
                 )
             } catch {
-                activity = "Não consegui ler o histórico: \(error.localizedDescription)"
+                activity = "Não consegui ler as sessões: \(error.localizedDescription)"
             }
         }
     }
@@ -339,26 +339,26 @@ final class AppController: ObservableObject {
         }
     }
 
-    func conversationCount(for userID: UUID) -> Int {
+    func sessionTurnCount(for userID: UUID) -> Int {
         guard let user = configuration.users.first(where: { $0.id == userID }) else {
             return 0
         }
-        return conversationCounts[
+        return sessionTurnCounts[
             user.telegramUserID.trimmingCharacters(in: .whitespacesAndNewlines)
         ] ?? 0
     }
 
-    func clearConversation(for userID: UUID) {
+    func startNewSession(for userID: UUID) {
         guard let user = configuration.users.first(where: { $0.id == userID }) else { return }
         let telegramID = user.telegramUserID
             .trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             do {
-                try await conversationStore.clear(for: telegramID)
-                conversationCounts[telegramID] = 0
-                activity = "Conversa lembrada de \(user.displayName) foi limpa."
+                try await sessionStore.startNewSession(for: telegramID)
+                sessionTurnCounts[telegramID] = 0
+                activity = "A próxima mensagem de \(user.displayName) iniciará uma nova sessão."
             } catch {
-                activity = "Não consegui limpar a conversa: \(error.localizedDescription)"
+                activity = "Não consegui iniciar uma nova sessão: \(error.localizedDescription)"
             }
         }
     }

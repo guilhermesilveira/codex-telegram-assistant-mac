@@ -5,7 +5,7 @@ actor TelegramBotService {
     typealias PairingHandler = @MainActor (Int64, String) -> Void
     typealias StatusHandler = @MainActor (String) -> Void
     typealias QueueStatusHandler = @MainActor (Int, Int) -> Void
-    typealias ConversationChangedHandler = @MainActor (String, Int) -> Void
+    typealias SessionChangedHandler = @MainActor (String, Int) -> Void
 
     private struct QueuedJob {
         let message: PreparedTelegramMessage
@@ -35,7 +35,7 @@ actor TelegramBotService {
     private let transcriber: SpeechTranscriber
     private let voiceRenderer: VoiceRenderer
     private let logger: EventLogger
-    private let conversationStore: ConversationStore
+    private let sessionStore: CodexSessionStore
     private let googleCalendar: GoogleCalendarService
     private let calendarInterpreter: CalendarIntentInterpreter
 
@@ -49,7 +49,7 @@ actor TelegramBotService {
     private var pairingHandler: PairingHandler?
     private var statusHandler: StatusHandler?
     private var queueStatusHandler: QueueStatusHandler?
-    private var conversationChangedHandler: ConversationChangedHandler?
+    private var sessionChangedHandler: SessionChangedHandler?
     private let maximumQueuedJobs = 50
     private var pendingCalendarConfirmations: [String: PendingCalendarConfirmation] = [:]
 
@@ -59,7 +59,7 @@ actor TelegramBotService {
         transcriber: SpeechTranscriber,
         voiceRenderer: VoiceRenderer,
         logger: EventLogger,
-        conversationStore: ConversationStore,
+        sessionStore: CodexSessionStore,
         googleCalendar: GoogleCalendarService
     ) {
         self.paths = paths
@@ -67,7 +67,7 @@ actor TelegramBotService {
         self.transcriber = transcriber
         self.voiceRenderer = voiceRenderer
         self.logger = logger
-        self.conversationStore = conversationStore
+        self.sessionStore = sessionStore
         self.googleCalendar = googleCalendar
         self.calendarInterpreter = CalendarIntentInterpreter(runner: runner)
     }
@@ -78,7 +78,7 @@ actor TelegramBotService {
         pairingHandler: @escaping PairingHandler,
         statusHandler: @escaping StatusHandler,
         queueStatusHandler: @escaping QueueStatusHandler,
-        conversationChangedHandler: @escaping ConversationChangedHandler
+        sessionChangedHandler: @escaping SessionChangedHandler
     ) async throws -> BotIdentity {
         await stop()
         let api = try TelegramAPI(token: token)
@@ -92,7 +92,7 @@ actor TelegramBotService {
         self.pairingHandler = pairingHandler
         self.statusHandler = statusHandler
         self.queueStatusHandler = queueStatusHandler
-        self.conversationChangedHandler = conversationChangedHandler
+        self.sessionChangedHandler = sessionChangedHandler
         logger.log("Bot iniciado como @\(identity.username).")
         await emitQueueStatus()
         pollingTask = Task { [weak self] in
@@ -293,6 +293,18 @@ actor TelegramBotService {
                 return
             }
 
+            if NewSessionCommand.matches(prompt) {
+                try await sessionStore.startNewSession(for: user.telegramUserID)
+                if let sessionChangedHandler {
+                    await sessionChangedHandler(user.telegramUserID, 0)
+                }
+                try await api.sendMessage(
+                    chatID: message.chatID,
+                    text: "NOVA SESSÃO iniciada. Sua próxima mensagem começará uma conversa nova com o Codex."
+                )
+                return
+            }
+
             if BotHelpContent.isHelpRequest(prompt) {
                 let serviceAccountEmail = try? await googleCalendar.serviceAccountEmail()
                 try await api.sendMessage(
@@ -316,46 +328,57 @@ actor TelegramBotService {
                 return
             }
 
-            let history: [ConversationTurn]
+            let sessionContext: CodexSessionContext
             do {
-                history = try await conversationStore.history(for: user.telegramUserID)
+                sessionContext = try await sessionStore.context(for: user.telegramUserID)
             } catch {
-                history = []
-                logger.log("Histórico indisponível para \(user.telegramUserID): \(error.localizedDescription)")
+                logger.log("Sessão indisponível para \(user.telegramUserID): \(error.localizedDescription)")
+                throw error
             }
 
             let request = CodexRunRequest(
                 user: user,
                 prompt: prompt,
-                conversationHistory: history,
+                bootstrapHistory: sessionContext.bootstrapHistory,
+                sessionID: sessionContext.activeSession?.threadID,
+                persistSession: true,
                 runDirectory: runDirectory,
                 attachmentURL: attachmentURL,
                 attachmentIsImage: attachmentIsImage,
                 model: configuration.model,
                 enableWebSearch: configuration.enableWebSearch
             )
-            let response = try await runner.run(
+            let result = try await runner.run(
                 request,
                 configuredExecutablePath: configuration.codexExecutablePath
-            ) { [weak self] progress in
-                Task { await self?.emitStatus(progress) }
-            }
-            try await api.sendMessage(chatID: message.chatID, text: response)
-            do {
-                let count = try await conversationStore.append(
-                    userText: prompt,
-                    assistantText: response,
-                    for: user.telegramUserID
-                )
-                if let conversationChangedHandler {
-                    await conversationChangedHandler(user.telegramUserID, count)
+            ) { [weak self] event in
+                switch event {
+                case .status(let progress):
+                    Task { await self?.emitStatus(progress) }
+                case .contextCompacting:
+                    Task {
+                        await self?.emitStatus("Sessão longa; o Codex está compactando o contexto…")
+                        try? await api.sendMessage(
+                            chatID: message.chatID,
+                            text: "Esta sessão ficou longa. Estou compactando o contexto para continuar sem começar uma conversa nova."
+                        )
+                    }
                 }
-            } catch {
-                logger.log("Não foi possível salvar o histórico de \(user.telegramUserID): \(error.localizedDescription)")
             }
+            guard let sessionID = result.sessionID else {
+                throw CodexRunnerError.missingSessionID
+            }
+            let count = try await sessionStore.recordTurn(
+                threadID: sessionID,
+                for: user.telegramUserID
+            )
+            if let sessionChangedHandler {
+                await sessionChangedHandler(user.telegramUserID, count)
+            }
+            try await api.sendMessage(chatID: message.chatID, text: result.response)
             if user.replyWithVoice {
                 do {
-                    let voiceURL = try await voiceRenderer.render(text: response, in: runDirectory)
+                    let voiceURL = try await voiceRenderer.render(text: result.response, in: runDirectory)
                     try await api.sendVoice(chatID: message.chatID, fileURL: voiceURL)
                 } catch {
                     logger.log("Resposta de voz não enviada: \(error.localizedDescription)")

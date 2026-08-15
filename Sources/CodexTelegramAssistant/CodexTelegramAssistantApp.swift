@@ -9,7 +9,7 @@ struct CodexTelegramAssistantApp: App {
             ContentView(controller: controller)
                 .task {
                     controller.refreshModels()
-                    controller.refreshConversationCounts()
+                    controller.refreshSessionCounts()
                     controller.refreshGoogleCalendarStatus()
                     controller.loadTokenAndAutoStart()
                 }

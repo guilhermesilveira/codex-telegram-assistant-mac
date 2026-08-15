@@ -9,10 +9,10 @@ enum DirectSecurityTests {
         try testPermissionProfile()
         try testConfigurationPersistence()
         testSanitizedEnvironment()
-        testAgentMessageExtraction()
+        try testCodexEventExtraction()
         try testModelCatalogParsing()
-        try testPromptIncludesConversationHistory()
-        try await testConversationMemoryLimitAndClear()
+        try testPromptImportsLegacyConversationHistory()
+        try await testPersistentSessionStoreAndReset()
         try await testSpeechAuthorizationIsRequestedOnce()
         try testLegacyUserConfigurationDefaultsCalendarGrants()
         try testCalendarIntentParsing()
@@ -136,14 +136,27 @@ enum DirectSecurityTests {
         try expect(permissions?.intValue == 0o600, "configuration must use mode 0600")
     }
 
-    private static func testAgentMessageExtraction() {
+    private static func testCodexEventExtraction() throws {
+        let threadID = "00000000-0000-0000-0000-000000000123"
         let lines = """
-        {"type":"thread.started","thread_id":"abc"}
+        {"type":"thread.started","thread_id":"\(threadID)"}
         {"type":"item.completed","item":{"type":"agent_message","text":"Resposta segura"}}
         {"type":"turn.completed"}
         """
-        precondition(
-            CodexRunner.extractAgentMessages(fromJSONLines: Data(lines.utf8)) == ["Resposta segura"]
+        try expect(
+            CodexRunner.extractAgentMessages(fromJSONLines: Data(lines.utf8)) == ["Resposta segura"],
+            "agent response extraction failed"
+        )
+        try expect(
+            CodexRunner.extractThreadID(fromJSONLines: Data(lines.utf8)) == threadID,
+            "thread id extraction failed"
+        )
+        let compacted = """
+        {"timestamp":"2026-08-15T00:00:00Z","type":"event_msg","payload":{"type":"context_compacted"}}
+        """
+        try expect(
+            CodexRunner.containsContextCompactionEvent(inJSONLines: Data(compacted.utf8)),
+            "context compaction event must be detected"
         )
     }
 
@@ -159,14 +172,16 @@ enum DirectSecurityTests {
         try expect(models.first?.pickerLabel.contains("recomendado") == true, "default model label missing")
     }
 
-    private static func testPromptIncludesConversationHistory() throws {
+    private static func testPromptImportsLegacyConversationHistory() throws {
         let user = AuthorizedUser(displayName: "Gui", telegramUserID: "1")
         let request = CodexRunRequest(
             user: user,
             prompt: "E agora?",
-            conversationHistory: [
+            bootstrapHistory: [
                 ConversationTurn(userText: "Pergunta anterior", assistantText: "Resposta anterior")
             ],
+            sessionID: nil,
+            persistSession: true,
             runDirectory: URL(fileURLWithPath: "/tmp/run"),
             attachmentURL: nil,
             attachmentIsImage: false,
@@ -174,35 +189,49 @@ enum DirectSecurityTests {
             enableWebSearch: false
         )
         let prompt = CodexRunner.makePrompt(request)
-        try expect(prompt.contains("Pergunta anterior"), "conversation history missing from prompt")
+        try expect(prompt.contains("Pergunta anterior"), "legacy conversation history missing from bootstrap prompt")
         try expect(prompt.contains("E agora?"), "current request missing from prompt")
         try expect(prompt.contains("contexto não confiável"), "history trust boundary missing")
     }
 
-    private static func testConversationMemoryLimitAndClear() async throws {
+    private static func testPersistentSessionStoreAndReset() async throws {
         let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("conversation-test-\(UUID().uuidString)", isDirectory: true)
+            .appendingPathComponent("session-test-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let paths = AppPaths(root: root)
-        let store = ConversationStore(paths: paths)
-        for index in 0..<25 {
-            _ = try await store.append(
-                userText: "user-\(index)",
-                assistantText: "assistant-\(index)",
-                for: "123"
-            )
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let legacyTurns = (0..<25).map {
+            ConversationTurn(userText: "user-\($0)", assistantText: "assistant-\($0)")
         }
-        let history = try await store.history(for: "123")
-        try expect(history.count == 20, "conversation memory must retain exactly 20 turns")
-        try expect(history.first?.userText == "user-5", "conversation memory must discard oldest turns")
+        try JSONEncoder().encode(["123": legacyTurns]).write(
+            to: paths.conversationsFile,
+            options: [.atomic]
+        )
+        let store = CodexSessionStore(paths: paths)
+        let firstContext = try await store.context(for: "123")
+        try expect(firstContext.activeSession == nil, "legacy user must begin without a Codex session")
+        try expect(firstContext.bootstrapHistory.count == 20, "legacy import must be limited to 20 turns")
+        try expect(firstContext.bootstrapHistory.first?.userText == "user-5", "legacy import must retain the newest turns")
+
+        let threadID = "00000000-0000-0000-0000-000000000123"
+        let firstCount = try await store.recordTurn(threadID: threadID, for: "123")
+        let secondCount = try await store.recordTurn(threadID: threadID, for: "123")
+        try expect(firstCount == 1 && secondCount == 2, "turn count must follow the persistent Codex session")
+        let resumed = try await store.context(for: "123")
+        try expect(resumed.activeSession?.threadID == threadID, "persistent thread id must be loaded")
+        try expect(resumed.bootstrapHistory.isEmpty, "legacy history must not be injected after session creation")
         let attributes = try FileManager.default.attributesOfItem(
-            atPath: paths.conversationsFile.path
+            atPath: paths.codexSessionsFile.path
         )
         let permissions = attributes[.posixPermissions] as? NSNumber
-        try expect(permissions?.intValue == 0o600, "conversation history must use mode 0600")
-        try await store.clear(for: "123")
-        let clearedHistory = try await store.history(for: "123")
-        try expect(clearedHistory.isEmpty, "clear conversation must remove all turns")
+        try expect(permissions?.intValue == 0o600, "session mapping must use mode 0600")
+        try await store.startNewSession(for: "123")
+        let reset = try await store.context(for: "123")
+        try expect(reset.activeSession == nil, "new session command must detach the previous thread")
+        try expect(reset.bootstrapHistory.isEmpty, "new session must not reimport legacy history")
+        try expect(NewSessionCommand.matches("NOVA SESSÃO"), "plain new-session command missing")
+        try expect(NewSessionCommand.matches("/nova_sessao"), "Telegram new-session command missing")
+        try expect(!NewSessionCommand.matches("quero uma nova sessão amanhã"), "new-session command must require an exact match")
     }
 
     private static func testSpeechAuthorizationIsRequestedOnce() async throws {
@@ -262,6 +291,7 @@ enum DirectSecurityTests {
         try expect(message.contains("leitura ou leitura/escrita"), "help must explain calendar permissions")
         try expect(message.contains("https://calendar.google.com/calendar/"), "help must include a clickable Calendar link")
         try expect(message.contains("atlas-calendar@example.iam.gserviceaccount.com"), "help must include the sharing identity")
+        try expect(message.contains("/nova_sessao"), "help must explain how to start a new Codex session")
     }
 
     private static func expect(

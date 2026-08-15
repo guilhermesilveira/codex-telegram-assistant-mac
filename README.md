@@ -17,7 +17,9 @@ Aplicativo macOS nativo que recebe mensagens privadas do Telegram, autoriza o re
 - Transcrição de voz pelo framework Speech do macOS.
 - Resposta opcional também em áudio, usando `say` e `ffmpeg` locais.
 - Seletor preenchido dinamicamente pelos modelos visíveis da conta no Codex App Server.
-- Memória separada por usuário das últimas 20 interações, com botão para limpar.
+- Uma sessão persistente do Codex por usuário, retomada entre mensagens sem reconstituir o histórico manualmente.
+- Comando `/nova_sessao` ou `NOVA SESSÃO` e botão no Mac para começar outro contexto.
+- Aviso no Telegram quando o Codex registrar uma compactação automática da sessão.
 - Fila de até 50 solicitações enquanto uma execução está ativa, com contadores de trabalhos rodando e aguardando na janela.
 - Google Calendar por service account, com calendários e acesso de leitura/escrita separados por usuário do Telegram.
 - Interpretação em português de consultas e criações de agenda; qualquer escrita exige confirmação com código temporário.
@@ -40,7 +42,9 @@ open "$HOME/Applications/Assistente Codex Telegram.app"
 
 O aplicativo é instalado em `~/Applications`. Configurações e arquivos temporários ficam em `~/Library/Application Support/Codex Telegram Assistant`. O token não fica nessa pasta: ele permanece no Keychain.
 
-O histórico fica em `conversations.json`, com permissão local `0600`, separado pelo `user_id` do Telegram. Cada nova resposta conserva somente as 20 interações mais recentes daquele usuário.
+O vínculo entre cada `user_id` do Telegram e sua sessão do Codex fica em `codex-sessions.json`, com permissão local `0600`. O histórico completo da sessão é mantido pelo próprio Codex dentro do `CodexHome` isolado do aplicativo. Na primeira execução desta versão, as até 20 interações do formato antigo são importadas uma única vez para a nova sessão.
+
+Para começar outra conversa sem reaproveitar o contexto anterior, envie `/nova_sessao` ou `NOVA SESSÃO` ao bot. A sessão anterior continua armazenada localmente, mas deixa de ser retomada pelo bot.
 
 ## Configuração rápida
 
@@ -68,6 +72,7 @@ Não é necessário enviar o token ou seu ID por chat a outra pessoa.
 O `Package.swift` também permite `swift test` em instalações completas do Xcode. O script direto existe para Macs que têm apenas as Command Line Tools.
 
 Uma validação ao vivo opcional, que consome uma invocação real do Codex e testa leitura/escrita em pastas temporárias, pode ser executada com `./scripts/test-codex-live.sh`.
+A retomada real de uma mesma sessão em duas invocações pode ser verificada com `./scripts/test-codex-session-live.sh`.
 
 Leia [SECURITY.md](SECURITY.md) antes de alterar autorização, execução do Codex, anexos ou credenciais.
 

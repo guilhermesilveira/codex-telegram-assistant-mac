@@ -37,6 +37,14 @@ O aplicativo usa long polling. Ele não abre portas no Mac e não precisa de dom
 
 Fora da janela de 60 segundos, mensagens de IDs desconhecidos são descartadas silenciosamente.
 
+## Sessões e histórico
+
+Cada usuário autorizado conversa com uma sessão própria do Codex. As mensagens seguintes retomam essa mesma sessão automaticamente.
+
+- Envie `/nova_sessao` ou `NOVA SESSÃO` para encerrar o vínculo atual e fazer a próxima mensagem iniciar uma conversa nova.
+- O bot avisa quando o Codex registra uma compactação automática de uma sessão longa.
+- Comandos determinísticos do bot, como ajuda e operações de calendário, não criam turnos na sessão principal.
+
 ## 4. Dar acesso às pastas
 
 1. Selecione a pessoa na barra lateral.

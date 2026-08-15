@@ -122,8 +122,9 @@ final class SecurityTests: XCTestCase {
     }
 
     func testAgentMessageExtractionFromJSONLines() {
+        let threadID = "00000000-0000-0000-0000-000000000123"
         let lines = """
-        {"type":"thread.started","thread_id":"abc"}
+        {"type":"thread.started","thread_id":"\(threadID)"}
         {"type":"item.completed","item":{"type":"agent_message","text":"Resposta segura"}}
         {"type":"turn.completed"}
         """
@@ -131,5 +132,12 @@ final class SecurityTests: XCTestCase {
             CodexRunner.extractAgentMessages(fromJSONLines: Data(lines.utf8)),
             ["Resposta segura"]
         )
+        XCTAssertEqual(CodexRunner.extractThreadID(fromJSONLines: Data(lines.utf8)), threadID)
+        let compacted = """
+        {"type":"event_msg","payload":{"type":"context_compacted"}}
+        """
+        XCTAssertTrue(CodexRunner.containsContextCompactionEvent(inJSONLines: Data(compacted.utf8)))
+        XCTAssertTrue(NewSessionCommand.matches("NOVA SESSÃO"))
+        XCTAssertTrue(NewSessionCommand.matches("/nova_sessao"))
     }
 }

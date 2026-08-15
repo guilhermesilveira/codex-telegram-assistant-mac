@@ -21,7 +21,7 @@ O aplicativo trata como não confiáveis:
 8. **Sem shell direto:** o texto do Telegram entra pelo `stdin` do `codex exec`; nunca é interpolado numa linha de shell.
 9. **Anexos controlados:** tamanho máximo configurável, nome local aleatório, permissões `0600` e remoção após o trabalho.
 10. **Fila sequencial:** apenas uma solicitação é processada por vez, com limite de 15 minutos. Até 50 pedidos autorizados podem aguardar; os contadores da janela representam a fila local real.
-11. **Memória delimitada:** o histórico fica separado por `user_id`, usa permissão `0600`, conserva no máximo 20 pares de pergunta/resposta e pode ser apagado pela janela.
+11. **Sessões isoladas por usuário:** cada `user_id` possui um `thread_id` próprio persistido com permissão `0600`; a aplicação sempre retoma o identificador exato e nunca usa `--last`.
 12. **Modelos descobertos localmente:** o seletor consulta `model/list` no Codex App Server com ambiente filtrado e nunca recebe o token do Telegram.
 13. **Calendar delimitado pelo Google:** a service account não possui papéis IAM no projeto. Ela só alcança calendários compartilhados explicitamente, e o aplicativo ainda aplica uma lista de acesso por `user_id` do Telegram.
 14. **Escrita confirmada:** criar ou apagar um evento exige um código temporário vinculado ao usuário e ao chat, válido por dez minutos e consumido uma única vez.
@@ -32,7 +32,8 @@ O aplicativo trata como não confiáveis:
 - Permission profiles do Codex ainda são uma funcionalidade beta. O aplicativo deve ser testado novamente quando o Codex CLI for atualizado.
 - `:minimal` concede leitura ao conjunto de arquivos necessário para ferramentas comuns. Ele não equivale a uma VM vazia.
 - O modelo pode receber o conteúdo de arquivos autorizados para responder à solicitação. Permissão local de leitura não significa processamento totalmente offline.
-- As 20 interações lembradas também são reenviadas ao modelo como contexto em cada nova solicitação até o usuário limpar a conversa.
+- O histórico completo de cada sessão persistente fica no `CodexHome` isolado do aplicativo. **NOVA SESSÃO** apenas deixa de retomar o contexto anterior; não apaga os arquivos locais da sessão antiga.
+- Se uma permissão de pasta for removida, o sandbox bloqueia novos acessos imediatamente, mas informações já vistas pelo modelo podem continuar no contexto da sessão. Inicie uma nova sessão quando também quiser descartar esse contexto anterior.
 - O Telegram Bot API não oferece chats secretos ponta a ponta.
 - Um usuário que controle uma conta Telegram autorizada pode solicitar qualquer ação que caiba nas permissões concedidas àquela conta.
 - Pastas de escrita permitem alterações persistentes. Backups e snapshots continuam recomendados.

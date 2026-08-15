@@ -133,6 +133,33 @@ struct ConversationTurn: Codable, Equatable, Identifiable {
     var assistantText: String
 }
 
+struct CodexSessionRecord: Codable, Equatable {
+    var threadID: String
+    var turnCount: Int
+    var updatedAt: Date
+}
+
+struct CodexUserSessionState: Codable, Equatable {
+    var activeSession: CodexSessionRecord?
+}
+
+struct CodexSessionContext: Equatable {
+    var activeSession: CodexSessionRecord?
+    var bootstrapHistory: [ConversationTurn]
+}
+
+struct NewSessionCommand {
+    static func matches(_ text: String) -> Bool {
+        let normalized = text.folding(
+            options: [.diacriticInsensitive, .caseInsensitive],
+            locale: Locale(identifier: "pt_BR")
+        )
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+        .trimmingCharacters(in: CharacterSet(charactersIn: "?!."))
+        return ["nova sessao", "/nova_sessao", "/novasessao"].contains(normalized)
+    }
+}
+
 enum BotStatus: Equatable {
     case stopped
     case starting
@@ -275,6 +302,7 @@ struct BotHelpContent {
         • “Marque Dentista amanhã às 14h no calendário Pessoal.”
 
         Use /calendarios para ver os calendários liberados para você.
+        Para encerrar o contexto atual e começar outra conversa, envie /nova_sessao ou NOVA SESSÃO.
         """
     }
 }

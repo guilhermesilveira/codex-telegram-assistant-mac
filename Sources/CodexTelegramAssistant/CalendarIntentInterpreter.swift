@@ -89,18 +89,20 @@ final class CalendarIntentInterpreter {
         let request = CodexRunRequest(
             user: restrictedUser,
             prompt: instruction,
-            conversationHistory: [],
+            bootstrapHistory: [],
+            sessionID: nil,
+            persistSession: false,
             runDirectory: runDirectory,
             attachmentURL: nil,
             attachmentIsImage: false,
             model: configuration.model,
             enableWebSearch: false
         )
-        let response = try await runner.run(
+        let result = try await runner.run(
             request,
             configuredExecutablePath: configuration.codexExecutablePath
         ) { _ in }
-        return try Self.decode(response)
+        return try Self.decode(result.response)
     }
 
     static func decode(_ response: String) throws -> CalendarIntent {

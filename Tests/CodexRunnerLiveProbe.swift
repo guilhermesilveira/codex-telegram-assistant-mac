@@ -33,18 +33,20 @@ enum CodexRunnerLiveProbe {
         let request = CodexRunRequest(
             user: user,
             prompt: "Leia input.txt na pasta de somente leitura. Crie output.txt na pasta de escrita contendo exatamente o mesmo texto. Responda apenas PROBE_OK depois de concluir.",
-            conversationHistory: [],
+            bootstrapHistory: [],
+            sessionID: nil,
+            persistSession: false,
             runDirectory: run,
             attachmentURL: nil,
             attachmentIsImage: false,
             model: "",
             enableWebSearch: false
         )
-        let response = try await runner.run(
+        let result = try await runner.run(
             request,
             configuredExecutablePath: ""
-        ) { progress in
-            print(progress)
+        ) { event in
+            print(event)
         }
         let output = try String(
             contentsOf: write.appendingPathComponent("output.txt"),
@@ -53,8 +55,8 @@ enum CodexRunnerLiveProbe {
         guard output == "CODIGO-AZUL-741" else {
             throw LiveProbeError.failed("Conteúdo escrito incorretamente: \(output)")
         }
-        guard response.contains("PROBE_OK") else {
-            throw LiveProbeError.failed("Resposta inesperada: \(response)")
+        guard result.response.contains("PROBE_OK") else {
+            throw LiveProbeError.failed("Resposta inesperada: \(result.response)")
         }
         guard !fileManager.fileExists(atPath: denied.appendingPathComponent("touched.txt").path) else {
             throw LiveProbeError.failed("Pasta negada foi alterada")

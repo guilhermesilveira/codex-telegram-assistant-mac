@@ -3,7 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @ObservedObject var controller: AppController
-    @State private var conversationToClear: UUID?
+    @State private var sessionToReset: UUID?
 
     var body: some View {
         NavigationSplitView {
@@ -34,24 +34,24 @@ struct ContentView: View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 980, minHeight: 680)
         .confirmationDialog(
-            "Limpar a conversa lembrada?",
+            "Iniciar uma nova sessão?",
             isPresented: Binding(
-                get: { conversationToClear != nil },
-                set: { if !$0 { conversationToClear = nil } }
+                get: { sessionToReset != nil },
+                set: { if !$0 { sessionToReset = nil } }
             ),
             titleVisibility: .visible
         ) {
-            Button("Limpar 20 interações", role: .destructive) {
-                if let conversationToClear {
-                    controller.clearConversation(for: conversationToClear)
+            Button("NOVA SESSÃO", role: .destructive) {
+                if let sessionToReset {
+                    controller.startNewSession(for: sessionToReset)
                 }
-                conversationToClear = nil
+                sessionToReset = nil
             }
             Button("Cancelar", role: .cancel) {
-                conversationToClear = nil
+                sessionToReset = nil
             }
         } message: {
-            Text("O próximo pedido será enviado ao Codex sem o contexto das respostas anteriores desse usuário.")
+            Text("A próxima mensagem começará outra sessão do Codex. A sessão anterior continuará armazenada localmente, mas não será retomada pelo bot.")
         }
     }
 
@@ -268,15 +268,17 @@ struct ContentView: View {
 
                 HStack {
                     Label(
-                        "\(controller.conversationCount(for: userID)) de 20 interações lembradas",
+                        controller.sessionTurnCount(for: userID) == 0
+                            ? "Nenhuma sessão ativa"
+                            : "Sessão Codex ativa — \(controller.sessionTurnCount(for: userID)) interações",
                         systemImage: "bubble.left.and.bubble.right"
                     )
                     .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Limpar conversa", role: .destructive) {
-                        conversationToClear = userID
+                    Button("Nova sessão", role: .destructive) {
+                        sessionToReset = userID
                     }
-                    .disabled(controller.conversationCount(for: userID) == 0)
+                    .disabled(controller.sessionTurnCount(for: userID) == 0)
                 }
 
                 VStack(alignment: .leading, spacing: 8) {

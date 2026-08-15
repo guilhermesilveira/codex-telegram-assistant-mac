@@ -21,6 +21,7 @@ struct AppPaths {
     var configurationFile: URL { root.appendingPathComponent("config.json") }
     var runtimeStateFile: URL { root.appendingPathComponent("runtime-state.json") }
     var conversationsFile: URL { root.appendingPathComponent("conversations.json") }
+    var codexSessionsFile: URL { root.appendingPathComponent("codex-sessions.json") }
     var credentials: URL { root.appendingPathComponent("Credentials", isDirectory: true) }
     var googleCalendarCredentialFile: URL {
         credentials.appendingPathComponent("google-calendar-service-account.json")
