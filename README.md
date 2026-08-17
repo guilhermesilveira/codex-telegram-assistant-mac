@@ -59,6 +59,8 @@ open "$HOME/Applications/Assistente Codex Telegram.app"
 
 O aplicativo é instalado em `~/Applications`. Configurações e arquivos temporários ficam em `~/Library/Application Support/Codex Telegram Assistant`. O token não fica nessa pasta: ele permanece no Keychain.
 
+Por padrão, o app se registra para abrir automaticamente ao iniciar a sessão do Mac. Essa opção pode ser desativada no checkbox **Iniciar automaticamente ao ligar o Mac**, disponível em Ajustes e na visão geral.
+
 O vínculo entre cada `user_id` do Telegram e sua sessão do Codex fica em `codex-sessions.json`, com permissão local `0600`. O histórico completo da sessão é mantido pelo próprio Codex dentro do `CodexHome` isolado do aplicativo. Na primeira execução desta versão, as até 20 interações do formato antigo são importadas uma única vez para a nova sessão.
 
 Para começar outra conversa sem reaproveitar o contexto anterior, envie `/nova_sessao` ou `NOVA SESSÃO` ao bot. A sessão anterior continua armazenada localmente, mas deixa de ser retomada pelo bot.

@@ -14,6 +14,7 @@ Não existe paleta de marca fixa. A cor de destaque vem da preferência do macOS
 - **Usuários:** a sidebar representa a coleção principal. Cada usuário abre um detalhe próprio com identidade, sessão e permissões.
 - **Toolbar:** contém ações globais frequentes, acesso a arquivos locais e a mensagem de atividade. Estado informativo usa o posicionamento de status da toolbar.
 - **Barra de menus:** permanece disponível quando a janela é fechada. Oferece o estado resumido do bot, reabertura do painel e encerramento explícito do aplicativo.
+- **Ajustes:** concentra preferências do próprio aplicativo, incluindo o item de início do macOS, que vem ativado por padrão e sempre mostra se ainda depende de aprovação do sistema.
 - **Detalhe:** usa leitura de cima para baixo, com cabeçalho, estado e grupos pequenos de controles relacionados. Evite voltar a misturar todas as configurações globais e todos os usuários numa única página longa.
 
 ## Componentes e medidas

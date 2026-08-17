@@ -28,16 +28,41 @@ struct CodexTelegramAssistantApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Assistente Codex Telegram")
-                    .font(.title2.bold())
+            AssistantSettingsView(controller: controller)
+        }
+    }
+}
+
+private struct AssistantSettingsView: View {
+    @ObservedObject var controller: AppController
+
+    var body: some View {
+        Form {
+            Section("Inicialização") {
+                Toggle(
+                    "Iniciar automaticamente ao ligar o Mac",
+                    isOn: Binding(
+                        get: { controller.launchAtLoginEnabled },
+                        set: { controller.setLaunchAtLogin($0) }
+                    )
+                )
+                Text(controller.launchAtLoginStatus)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if controller.launchAtLoginStatus.contains("Aguardando aprovação") {
+                    Button("Abrir Itens de Início", action: controller.openLoginItemsSettings)
+                }
+            }
+
+            Section("Dados locais") {
                 Text("As configurações ficam apenas neste Mac. O token do Telegram é armazenado no Keychain.")
                     .foregroundStyle(.secondary)
                 Button("Mostrar pasta de dados", action: controller.revealDataFolder)
             }
-            .padding(24)
-            .frame(width: 520)
         }
+        .formStyle(.grouped)
+        .padding(12)
+        .frame(width: 540)
     }
 }
 

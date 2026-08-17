@@ -13,7 +13,8 @@ final class AppController: ObservableObject {
     @Published var selectedUserID: UUID?
     @Published var isPairing = false
     @Published var pairingCode = ""
-    @Published var launchAtLoginEnabled = false
+    @Published private(set) var launchAtLoginEnabled: Bool
+    @Published private(set) var launchAtLoginStatus = "Verificando item de início…"
     @Published var availableModels: [CodexModelOption] = []
     @Published var modelCatalogStatus = "Modelos ainda não consultados."
     @Published var isRefreshingModels = false
@@ -61,8 +62,8 @@ final class AppController: ObservableObject {
         )
         configuration = (try? configurationStore.load()) ?? .empty
         botToken = ""
+        launchAtLoginEnabled = LaunchAtLoginPreference.isEnabled()
         selectedUserID = configuration.users.first?.id
-        launchAtLoginEnabled = SMAppService.mainApp.status == .enabled
         isInitializing = false
         logger.log("Aplicativo aberto.")
 
@@ -91,6 +92,7 @@ final class AppController: ObservableObject {
     func initializeIfNeeded() {
         guard !didInitialize else { return }
         didInitialize = true
+        synchronizeLaunchAtLogin()
         refreshModels()
         refreshSessionCounts()
         refreshGoogleCalendarStatus()
@@ -389,19 +391,52 @@ final class AppController: ObservableObject {
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
+        LaunchAtLoginPreference.setEnabled(enabled)
+        launchAtLoginEnabled = enabled
+        synchronizeLaunchAtLogin(reportActivity: true)
+    }
+
+    func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
+    private func synchronizeLaunchAtLogin(reportActivity: Bool = false) {
         do {
-            if enabled {
-                try SMAppService.mainApp.register()
-            } else {
+            let status = SMAppService.mainApp.status
+            if launchAtLoginEnabled {
+                if status == .notRegistered {
+                    try SMAppService.mainApp.register()
+                }
+            } else if status == .enabled || status == .requiresApproval {
                 try SMAppService.mainApp.unregister()
             }
-            launchAtLoginEnabled = SMAppService.mainApp.status == .enabled
-            activity = launchAtLoginEnabled
-                ? "O aplicativo será aberto ao iniciar a sessão."
-                : "A abertura automática foi desativada."
+            updateLaunchAtLoginStatus()
+            if reportActivity {
+                activity = launchAtLoginStatus
+            }
         } catch {
-            launchAtLoginEnabled = SMAppService.mainApp.status == .enabled
+            updateLaunchAtLoginStatus()
             activity = "Não consegui alterar a abertura automática: \(error.localizedDescription)"
+        }
+    }
+
+    private func updateLaunchAtLoginStatus() {
+        guard launchAtLoginEnabled else {
+            launchAtLoginStatus = "O app não será aberto automaticamente."
+            return
+        }
+
+        switch SMAppService.mainApp.status {
+        case .enabled:
+            launchAtLoginStatus = "Ativado. O app abrirá automaticamente ao iniciar sua sessão."
+        case .requiresApproval:
+            launchAtLoginStatus = "Aguardando aprovação em Ajustes do Sistema > Geral > Itens de Início."
+        case .notRegistered:
+            launchAtLoginStatus = "A abertura automática ainda não foi registrada pelo macOS."
+        case .notFound:
+            launchAtLoginStatus = "A abertura automática não está disponível para esta cópia do app."
+        @unknown default:
+            launchAtLoginStatus = "Não foi possível confirmar o item de início no macOS."
         }
     }
 

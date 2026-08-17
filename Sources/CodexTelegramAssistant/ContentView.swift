@@ -321,12 +321,15 @@ struct ContentView: View {
                     Toggle("Iniciar bot ao abrir", isOn: $controller.configuration.autoStartBotOnLaunch)
                     Toggle("Descartar mensagens recebidas enquanto estava parado", isOn: $controller.configuration.discardPendingMessagesOnStart)
                     Toggle(
-                        "Abrir aplicativo no login",
+                        "Iniciar automaticamente ao ligar o Mac",
                         isOn: Binding(
                             get: { controller.launchAtLoginEnabled },
                             set: { controller.setLaunchAtLogin($0) }
                         )
                     )
+                    Text(controller.launchAtLoginStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Stepper(
                         "Limite de anexos: \(controller.configuration.maximumAttachmentMegabytes) MB",
                         value: $controller.configuration.maximumAttachmentMegabytes,

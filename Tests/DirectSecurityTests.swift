@@ -8,6 +8,7 @@ enum DirectSecurityTests {
         try testAuthorization()
         try testPermissionProfile()
         try testConfigurationPersistence()
+        try testLaunchAtLoginDefaultsOnAndPersistsChoice()
         testSanitizedEnvironment()
         try testCodexEventExtraction()
         try testModelCatalogParsing()
@@ -17,7 +18,7 @@ enum DirectSecurityTests {
         try testLegacyUserConfigurationDefaultsCalendarGrants()
         try testCalendarIntentParsing()
         try testHelpExplainsCalendarSetup()
-        print("13 security and behavior checks passed")
+        print("14 security and behavior checks passed")
     }
 
     private static func testAuthorization() throws {
@@ -158,6 +159,29 @@ enum DirectSecurityTests {
         )
         let permissions = attributes[.posixPermissions] as? NSNumber
         try expect(permissions?.intValue == 0o600, "configuration must use mode 0600")
+    }
+
+    private static func testLaunchAtLoginDefaultsOnAndPersistsChoice() throws {
+        let suiteName = "LaunchAtLoginPreferenceTests-\(UUID().uuidString)"
+        guard let defaults = UserDefaults(suiteName: suiteName) else {
+            throw NSError(domain: "DirectSecurityTests", code: 1)
+        }
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        try expect(
+            LaunchAtLoginPreference.isEnabled(in: defaults),
+            "launch at login must default to enabled"
+        )
+        LaunchAtLoginPreference.setEnabled(false, in: defaults)
+        try expect(
+            !LaunchAtLoginPreference.isEnabled(in: defaults),
+            "disabled launch at login choice must persist"
+        )
+        LaunchAtLoginPreference.setEnabled(true, in: defaults)
+        try expect(
+            LaunchAtLoginPreference.isEnabled(in: defaults),
+            "enabled launch at login choice must persist"
+        )
     }
 
     private static func testCodexEventExtraction() throws {
