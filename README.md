@@ -81,6 +81,7 @@ Uma validação ao vivo opcional, que consome uma invocação real do Codex e te
 A retomada real de uma mesma sessão em duas invocações pode ser verificada com `./scripts/test-codex-session-live.sh`.
 
 Leia [SECURITY.md](SECURITY.md) antes de alterar autorização, execução do Codex, anexos ou credenciais.
+As práticas de código, testes e publicação estão em [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Desinstalação
 
