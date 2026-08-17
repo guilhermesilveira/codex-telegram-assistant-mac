@@ -45,6 +45,6 @@ A interface nunca deve sugerir acesso mais amplo do que o perfil realmente conce
 - Use rótulos visíveis; ícones isolados precisam de `.help` e nome acessível.
 - Não comunique estado somente por cor: combine cor, símbolo e texto.
 - Preserve seleção por teclado e o comportamento nativo da sidebar.
-- O botão **Fechar** fecha somente a janela principal; o assistente e o bot continuam ativos na barra de menus até a ação explícita **Encerrar Assistente**.
+- O botão **Fechar** fecha somente a janela principal; o assistente e o bot continuam ativos exclusivamente na barra de menus, sem presença no Dock ou no alternador ⌘-Tab, até **Abrir painel** restaurar o app ou **Encerrar Assistente** finalizá-lo.
 - Permita redimensionamento; a sidebar tem largura flexível e o detalhe rola verticalmente.
 - Teste modo claro, modo escuro, tamanho de sidebar do sistema e VoiceOver antes de introduzir componentes personalizados.

@@ -8,6 +8,7 @@ private enum SidebarDestination: Hashable {
 
 struct ContentView: View {
     @ObservedObject var controller: AppController
+    @ObservedObject var presentationController: AppPresentationController
     @State private var destination: SidebarDestination? = .overview
     @State private var sessionToReset: UUID?
 
@@ -19,6 +20,10 @@ struct ContentView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 960, minHeight: 680)
+        .background {
+            MainWindowObserver(onWindowAvailable: presentationController.observeMainWindow)
+                .frame(width: 0, height: 0)
+        }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(action: closeToMenuBar) {
@@ -90,7 +95,7 @@ struct ContentView: View {
     }
 
     private func closeToMenuBar() {
-        NSApp.keyWindow?.performClose(nil)
+        presentationController.closeMainWindow()
     }
 
     private var sidebar: some View {

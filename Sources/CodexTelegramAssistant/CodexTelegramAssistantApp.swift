@@ -4,10 +4,14 @@ import SwiftUI
 @main
 struct CodexTelegramAssistantApp: App {
     @StateObject private var controller = AppController()
+    @StateObject private var presentationController = AppPresentationController()
 
     var body: some Scene {
         Window("Assistente Codex Telegram", id: "main") {
-            ContentView(controller: controller)
+            ContentView(
+                controller: controller,
+                presentationController: presentationController
+            )
                 .task {
                     controller.initializeIfNeeded()
                 }
@@ -16,7 +20,10 @@ struct CodexTelegramAssistantApp: App {
         .defaultSize(width: 1_080, height: 760)
 
         MenuBarExtra("Assistente Codex Telegram", systemImage: "paperplane.circle.fill") {
-            AssistantMenuBarView(controller: controller)
+            AssistantMenuBarView(
+                controller: controller,
+                presentationController: presentationController
+            )
         }
         .menuBarExtraStyle(.menu)
 
@@ -36,14 +43,16 @@ struct CodexTelegramAssistantApp: App {
 
 private struct AssistantMenuBarView: View {
     @ObservedObject var controller: AppController
+    @ObservedObject var presentationController: AppPresentationController
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         Text(controller.botStatus.label)
 
         Button("Abrir painel") {
-            openWindow(id: "main")
-            NSApp.activate(ignoringOtherApps: true)
+            presentationController.openMainWindow {
+                openWindow(id: "main")
+            }
         }
         .keyboardShortcut("o")
 

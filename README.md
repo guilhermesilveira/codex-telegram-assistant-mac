@@ -24,7 +24,7 @@ A interface segue o design system nativo do macOS para utilitários operacionais
 - Menu nativo de comandos no Telegram: ao digitar `/`, aparecem `/ajuda`, `/calendarios` e `/nova_sessao`.
 - Aviso no Telegram quando o Codex registrar uma compactação automática da sessão.
 - Fila de até 50 solicitações enquanto uma execução está ativa, com contadores de trabalhos rodando e aguardando na janela.
-- Item permanente na barra de menus do macOS: o botão **Fechar** esconde a janela sem parar o bot, e **Abrir painel** restaura a janela.
+- Item permanente na barra de menus do macOS: o botão **Fechar** esconde a janela e retira o app do Dock e do alternador ⌘-Tab sem parar o bot; **Abrir painel** restaura a janela e a presença normal do app.
 - Google Calendar por service account, com calendários e acesso de leitura/escrita separados por usuário do Telegram.
 - Interpretação em português de consultas e criações de agenda; qualquer escrita exige confirmação com código temporário.
 - Ambiente do processo Codex filtrado; o token do Telegram nunca é repassado.
