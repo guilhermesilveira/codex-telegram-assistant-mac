@@ -38,15 +38,16 @@ local.
 Validação mínima antes de publicar qualquer mudança:
 
 ```bash
+swift test
 ./scripts/test-direct.sh
 ./scripts/build-app.sh
 git diff --check
 ```
 
-Execute também `swift test` quando houver uma instalação completa do Xcode/Swift
-Package Manager. Alterações do Google Calendar devem incluir
-`./scripts/test-google-calendar-credentials.sh` quando as credenciais locais
-estiverem disponíveis. As provas `./scripts/test-codex-live.sh` e
+O arquivo `.swift-version` fixa o toolchain usado pelo Swiftly. Alterações do
+Google Calendar devem incluir `./scripts/test-google-calendar-credentials.sh`
+quando as credenciais locais estiverem disponíveis. As provas
+`./scripts/test-codex-live.sh` e
 `./scripts/test-codex-session-live.sh` consomem uma invocação real do Codex e
 devem ser usadas apenas quando a mudança exigir essa validação.
 

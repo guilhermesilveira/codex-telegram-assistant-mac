@@ -35,9 +35,20 @@ A interface segue o design system nativo do macOS para utilitários operacionais
 Requisitos:
 
 - macOS 14 ou mais recente.
-- Swift 6 pelas Command Line Tools.
+- Swift 6.3.3 gerenciado pelo [Swiftly](https://github.com/swiftlang/swiftly)
+  ou uma instalação compatível do Xcode.
 - Codex CLI instalado e autenticado com `codex login` ou pelo aplicativo Codex/ChatGPT.
 - `ffmpeg` apenas para respostas em áudio.
+
+Para instalar o toolchain sem depender de um Xcode completo:
+
+```bash
+brew install swiftly
+swiftly init --assume-yes
+```
+
+Abra um terminal novo após a primeira instalação. O arquivo `.swift-version`
+faz o Swiftly selecionar automaticamente a versão validada pelo projeto.
 
 ```bash
 ./scripts/install.sh
@@ -70,12 +81,15 @@ Não é necessário enviar o token ou seu ID por chat a outra pessoa.
 ## Desenvolvimento
 
 ```bash
+swift test
 ./scripts/test-direct.sh
 ./scripts/test-google-calendar-credentials.sh
 ./scripts/build-app.sh
 ```
 
-O `Package.swift` também permite `swift test` em instalações completas do Xcode. O script direto existe para Macs que têm apenas as Command Line Tools.
+`swift test` usa o framework moderno `Testing` e não exige uma instalação
+completa do Xcode quando o toolchain do Swiftly está ativo. O script direto
+mantém uma segunda verificação independente do SwiftPM.
 
 Uma validação ao vivo opcional, que consome uma invocação real do Codex e testa leitura/escrita em pastas temporárias, pode ser executada com `./scripts/test-codex-live.sh`.
 A retomada real de uma mesma sessão em duas invocações pode ser verificada com `./scripts/test-codex-session-live.sh`.

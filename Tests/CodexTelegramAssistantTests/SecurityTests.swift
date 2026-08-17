@@ -1,73 +1,64 @@
 import Foundation
-import XCTest
+import Testing
 @testable import CodexTelegramAssistant
 
-final class SecurityTests: XCTestCase {
-    static let allTests = [
-        ("testAuthorizationRequiresPrivateChatAndExactNumericID", testAuthorizationRequiresPrivateChatAndExactNumericID),
-        ("testPairingOnlyAcceptsPrivateUnknownUserWhenEnabled", testPairingOnlyAcceptsPrivateUnknownUserWhenEnabled),
-        ("testPermissionProfileDeniesRootAndSeparatesReadFromWrite", testPermissionProfileDeniesRootAndSeparatesReadFromWrite),
-        ("testSanitizedEnvironmentNeverForwardsSecrets", testSanitizedEnvironmentNeverForwardsSecrets),
-        ("testAgentMessageExtractionFromJSONLines", testAgentMessageExtractionFromJSONLines)
-    ]
-
+@Suite(.serialized)
+struct SecurityTests {
+    @Test
     func testAuthorizationRequiresPrivateChatAndExactNumericID() {
         let user = AuthorizedUser(displayName: "Gui", telegramUserID: "123456789")
         let configuration = AppConfiguration(users: [user])
 
-        XCTAssertEqual(
+        #expect(
             AuthorizationPolicy.decide(
                 configuration: configuration,
                 senderID: 123456789,
                 chatType: "private",
                 pairingCodeMatches: false
-            ),
-            .authorized(user)
+            ) == .authorized(user)
         )
-        XCTAssertEqual(
+        #expect(
             AuthorizationPolicy.decide(
                 configuration: configuration,
                 senderID: 123456789,
                 chatType: "group",
                 pairingCodeMatches: true
-            ),
-            .rejected
+            ) == .rejected
         )
-        XCTAssertEqual(
+        #expect(
             AuthorizationPolicy.decide(
                 configuration: configuration,
                 senderID: 987654321,
                 chatType: "private",
                 pairingCodeMatches: false
-            ),
-            .rejected
+            ) == .rejected
         )
     }
 
+    @Test
     func testPairingOnlyAcceptsPrivateUnknownUserWhenEnabled() {
-        XCTAssertEqual(
+        #expect(
             AuthorizationPolicy.decide(
                 configuration: .empty,
                 senderID: 42,
                 chatType: "private",
                 pairingCodeMatches: true
-            ),
-            .pairingCandidate
+            ) == .pairingCandidate
         )
-        XCTAssertEqual(
+        #expect(
             AuthorizationPolicy.decide(
                 configuration: .empty,
                 senderID: 42,
                 chatType: "private",
                 pairingCodeMatches: false
-            ),
-            .rejected
+            ) == .rejected
         )
-        XCTAssertTrue(PairingCode.matches(messageText: "/parear 12345678", code: "12345678"))
-        XCTAssertFalse(PairingCode.matches(messageText: "oi", code: "12345678"))
-        XCTAssertFalse(PairingCode.matches(messageText: "/parear 87654321", code: "12345678"))
+        #expect(PairingCode.matches(messageText: "/parear 12345678", code: "12345678"))
+        #expect(!PairingCode.matches(messageText: "oi", code: "12345678"))
+        #expect(!PairingCode.matches(messageText: "/parear 87654321", code: "12345678"))
     }
 
+    @Test
     func testPermissionProfileDeniesRootAndSeparatesReadFromWrite() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -95,14 +86,15 @@ final class SecurityTests: XCTestCase {
             runDirectory: run
         )
 
-        XCTAssertTrue(profile.contains("\":root\" = \"deny\""))
-        XCTAssertTrue(profile.contains("\"\(read.path)\" = \"read\""))
-        XCTAssertTrue(profile.contains("\"\(write.path)\" = \"write\""))
-        XCTAssertTrue(profile.contains("\"\(write.path)/.git\" = \"read\""))
-        XCTAssertTrue(profile.contains("enabled = false"))
-        XCTAssertFalse(profile.contains("danger-full-access"))
+        #expect(profile.contains("\":root\" = \"deny\""))
+        #expect(profile.contains("\"\(read.path)\" = \"read\""))
+        #expect(profile.contains("\"\(write.path)\" = \"write\""))
+        #expect(profile.contains("\"\(write.path)/.git\" = \"read\""))
+        #expect(profile.contains("enabled = false"))
+        #expect(!profile.contains("danger-full-access"))
     }
 
+    @Test
     func testSanitizedEnvironmentNeverForwardsSecrets() {
         setenv("TELEGRAM_BOT_TOKEN", "secret", 1)
         setenv("OPENAI_API_KEY", "secret", 1)
@@ -115,12 +107,13 @@ final class SecurityTests: XCTestCase {
         let environment = CodexRunner.sanitizedEnvironment(
             codexHome: URL(fileURLWithPath: "/tmp/safe-codex-home")
         )
-        XCTAssertNil(environment["TELEGRAM_BOT_TOKEN"])
-        XCTAssertNil(environment["OPENAI_API_KEY"])
-        XCTAssertNil(environment["AWS_SECRET_ACCESS_KEY"])
-        XCTAssertEqual(environment["CODEX_HOME"], "/tmp/safe-codex-home")
+        #expect(environment["TELEGRAM_BOT_TOKEN"] == nil)
+        #expect(environment["OPENAI_API_KEY"] == nil)
+        #expect(environment["AWS_SECRET_ACCESS_KEY"] == nil)
+        #expect(environment["CODEX_HOME"] == "/tmp/safe-codex-home")
     }
 
+    @Test
     func testAgentMessageExtractionFromJSONLines() {
         let threadID = "00000000-0000-0000-0000-000000000123"
         let lines = """
@@ -128,16 +121,15 @@ final class SecurityTests: XCTestCase {
         {"type":"item.completed","item":{"type":"agent_message","text":"Resposta segura"}}
         {"type":"turn.completed"}
         """
-        XCTAssertEqual(
-            CodexRunner.extractAgentMessages(fromJSONLines: Data(lines.utf8)),
-            ["Resposta segura"]
+        #expect(
+            CodexRunner.extractAgentMessages(fromJSONLines: Data(lines.utf8)) == ["Resposta segura"]
         )
-        XCTAssertEqual(CodexRunner.extractThreadID(fromJSONLines: Data(lines.utf8)), threadID)
+        #expect(CodexRunner.extractThreadID(fromJSONLines: Data(lines.utf8)) == threadID)
         let compacted = """
         {"type":"event_msg","payload":{"type":"context_compacted"}}
         """
-        XCTAssertTrue(CodexRunner.containsContextCompactionEvent(inJSONLines: Data(compacted.utf8)))
-        XCTAssertTrue(NewSessionCommand.matches("NOVA SESSÃO"))
-        XCTAssertTrue(NewSessionCommand.matches("/nova_sessao"))
+        #expect(CodexRunner.containsContextCompactionEvent(inJSONLines: Data(compacted.utf8)))
+        #expect(NewSessionCommand.matches("NOVA SESSÃO"))
+        #expect(NewSessionCommand.matches("/nova_sessao"))
     }
 }
