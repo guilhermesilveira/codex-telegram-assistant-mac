@@ -34,6 +34,7 @@ final class AppController: ObservableObject {
     private let googleCalendar: GoogleCalendarService
     private let service: TelegramBotService
     private var isInitializing = true
+    private var didInitialize = false
     private var pairingResetTask: Task<Void, Never>?
 
     init() {
@@ -79,6 +80,15 @@ final class AppController: ObservableObject {
         }
         let auth = runner.verifyAuthentication() ? "login encontrado" : "login ausente"
         return "\(executable) — \(auth)"
+    }
+
+    func initializeIfNeeded() {
+        guard !didInitialize else { return }
+        didInitialize = true
+        refreshModels()
+        refreshSessionCounts()
+        refreshGoogleCalendarStatus()
+        loadTokenAndAutoStart()
     }
 
     func saveToken() {

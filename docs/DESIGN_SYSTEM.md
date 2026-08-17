@@ -13,6 +13,7 @@ Não existe paleta de marca fixa. A cor de destaque vem da preferência do macOS
 - **Visão geral:** concentra estado do Telegram, contadores operacionais e configurações globais do Telegram, Codex e Google Calendar.
 - **Usuários:** a sidebar representa a coleção principal. Cada usuário abre um detalhe próprio com identidade, sessão e permissões.
 - **Toolbar:** contém ações globais frequentes, acesso a arquivos locais e a mensagem de atividade. Estado informativo usa o posicionamento de status da toolbar.
+- **Barra de menus:** permanece disponível quando a janela é fechada. Oferece o estado resumido do bot, reabertura do painel e encerramento explícito do aplicativo.
 - **Detalhe:** usa leitura de cima para baixo, com cabeçalho, estado e grupos pequenos de controles relacionados. Evite voltar a misturar todas as configurações globais e todos os usuários numa única página longa.
 
 ## Componentes e medidas
@@ -44,5 +45,6 @@ A interface nunca deve sugerir acesso mais amplo do que o perfil realmente conce
 - Use rótulos visíveis; ícones isolados precisam de `.help` e nome acessível.
 - Não comunique estado somente por cor: combine cor, símbolo e texto.
 - Preserve seleção por teclado e o comportamento nativo da sidebar.
+- O botão **Fechar** fecha somente a janela principal; o assistente e o bot continuam ativos na barra de menus até a ação explícita **Encerrar Assistente**.
 - Permita redimensionamento; a sidebar tem largura flexível e o detalhe rola verticalmente.
 - Teste modo claro, modo escuro, tamanho de sidebar do sistema e VoiceOver antes de introduzir componentes personalizados.

@@ -20,6 +20,12 @@ struct ContentView: View {
         .navigationSplitViewStyle(.balanced)
         .frame(minWidth: 960, minHeight: 680)
         .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(action: closeToMenuBar) {
+                    Label("Fechar", systemImage: "xmark")
+                }
+                .help("Fechar a janela e manter o assistente na barra de menus")
+            }
             ToolbarItem(placement: .primaryAction) {
                 Button {
                     controller.addManualUser()
@@ -81,6 +87,10 @@ struct ContentView: View {
         } message: {
             Text("A próxima mensagem começará outra sessão do Codex. A sessão anterior continuará armazenada localmente, mas não será retomada pelo bot.")
         }
+    }
+
+    private func closeToMenuBar() {
+        NSApp.keyWindow?.performClose(nil)
     }
 
     private var sidebar: some View {
