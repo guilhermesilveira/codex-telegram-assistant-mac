@@ -54,8 +54,34 @@ struct SecurityTests {
             ) == .rejected
         )
         #expect(PairingCode.matches(messageText: "/parear 12345678", code: "12345678"))
+        #expect(PairingCode.matches(messageText: "/start parear_12345678", code: "12345678"))
+        #expect(PairingCode.matches(messageText: "/start@atlas_bot parear_12345678", code: "12345678"))
         #expect(!PairingCode.matches(messageText: "oi", code: "12345678"))
         #expect(!PairingCode.matches(messageText: "/parear 87654321", code: "12345678"))
+        #expect(!PairingCode.matches(messageText: "/start parear_87654321", code: "12345678"))
+
+        #expect(
+            PairingDeepLink.makeURL(
+                botUsername: "@atlas_bot",
+                code: "12345678"
+            )?.absoluteString == "https://t.me/atlas_bot?start=parear_12345678"
+        )
+    }
+
+    @Test
+    func testStartupNotificationTargetsOnlyUniqueValidAuthorizedIDs() {
+        let configuration = AppConfiguration(users: [
+            AuthorizedUser(displayName: "Um", telegramUserID: " 123 "),
+            AuthorizedUser(displayName: "Duplicado", telegramUserID: "123"),
+            AuthorizedUser(displayName: "Pendente", telegramUserID: ""),
+            AuthorizedUser(displayName: "Inválido", telegramUserID: "abc"),
+            AuthorizedUser(displayName: "Zero", telegramUserID: "0"),
+            AuthorizedUser(displayName: "Negativo", telegramUserID: "-10"),
+            AuthorizedUser(displayName: "Dois", telegramUserID: "456")
+        ])
+
+        #expect(BotStartupNotification.message == "Estou no ar")
+        #expect(BotStartupNotification.recipientIDs(in: configuration) == [123, 456])
     }
 
     @Test

@@ -10,6 +10,7 @@ A interface segue o design system nativo do macOS para utilitários operacionais
 - Long polling oficial da Telegram Bot API, sem servidor público ou porta aberta.
 - Rejeição silenciosa de usuários desconhecidos e de qualquer chat que não seja privado.
 - Pareamento temporário por código de 8 dígitos para descobrir o `user_id` sem usar bots de terceiros.
+- QR code temporário que abre a conversa privada com o código de pareamento preparado no Telegram.
 - Pastas de somente leitura e de leitura/escrita configuradas por usuário.
 - Arrastar pastas para a janela ou selecioná-las pelo Finder.
 - Perfil de permissões do Codex gerado separadamente para cada solicitação.
@@ -25,6 +26,7 @@ A interface segue o design system nativo do macOS para utilitários operacionais
 - Aviso no Telegram quando o Codex registrar uma compactação automática da sessão.
 - Fila de até 50 solicitações enquanto uma execução está ativa, com contadores de trabalhos rodando e aguardando na janela.
 - Item permanente na barra de menus do macOS: o botão **Fechar** esconde a janela e retira o app do Dock e do alternador ⌘-Tab sem parar o bot; **Abrir painel** restaura a janela e a presença normal do app.
+- Aviso **Estou no ar** enviado a cada usuário autorizado sempre que o bot se conecta.
 - Google Calendar por service account, com calendários e acesso de leitura/escrita separados por usuário do Telegram.
 - Interpretação em português de consultas e criações de agenda; qualquer escrita exige confirmação com código temporário.
 - Ambiente do processo Codex filtrado; o token do Telegram nunca é repassado.
@@ -72,7 +74,7 @@ Para compartilhar calendários, consulte [docs/GOOGLE_CALENDAR_SETUP.md](docs/GO
 2. Cole o token no campo seguro do aplicativo e salve no Keychain.
 3. Inicie o bot.
 4. Clique em **Gerar código de pareamento**.
-5. No celular, envie `/parear CODIGO` em uma conversa privada com o bot.
+5. No celular, escaneie o QR code e toque em **Start** ou envie `/parear CODIGO` em uma conversa privada com o bot.
 6. Selecione o usuário recém-criado e adicione suas pastas.
 7. Escolha **Somente leitura** ou **Leitura e escrita** para cada pasta.
 

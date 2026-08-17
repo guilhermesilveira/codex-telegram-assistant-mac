@@ -282,7 +282,49 @@ struct PairingCode {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: { $0.isWhitespace })
         guard parts.count == 2 else { return false }
-        return parts[0].lowercased() == "/parear" && parts[1] == Substring(code)
+        let command = parts[0]
+            .split(separator: "@", maxSplits: 1)
+            .first?
+            .lowercased()
+        if command == "/parear" {
+            return parts[1] == Substring(code)
+        }
+        if command == "/start" {
+            return parts[1] == Substring("parear_\(code)")
+        }
+        return false
+    }
+}
+
+struct PairingDeepLink {
+    static func makeURL(botUsername: String, code: String) -> URL? {
+        let username = botUsername
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard !username.isEmpty, !code.isEmpty else { return nil }
+
+        var components = URLComponents()
+        components.scheme = "https"
+        components.host = "t.me"
+        components.path = "/\(username)"
+        components.queryItems = [
+            URLQueryItem(name: "start", value: "parear_\(code)")
+        ]
+        return components.url
+    }
+}
+
+struct BotStartupNotification {
+    static let message = "Estou no ar"
+
+    static func recipientIDs(in configuration: AppConfiguration) -> [Int64] {
+        var seen: Set<Int64> = []
+        return configuration.users.compactMap { user in
+            guard let telegramUserID = user.parsedTelegramUserID,
+                  telegramUserID > 0,
+                  seen.insert(telegramUserID).inserted else { return nil }
+            return telegramUserID
+        }
     }
 }
 

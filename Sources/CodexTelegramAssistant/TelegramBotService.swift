@@ -41,6 +41,7 @@ actor TelegramBotService {
 
     private var api: TelegramAPI?
     private var pollingTask: Task<Void, Never>?
+    private var startupNotificationTask: Task<Void, Never>?
     private var workerTask: Task<Void, Never>?
     private var queuedJobs: [QueuedJob] = []
     private var runningJobs = 0
@@ -104,12 +105,20 @@ actor TelegramBotService {
         pollingTask = Task { [weak self] in
             await self?.pollLoop()
         }
+        startupNotificationTask = Task { [weak self] in
+            await self?.sendStartupNotifications(
+                using: api,
+                configuration: configuration
+            )
+        }
         return identity
     }
 
     func stop() async {
         pollingTask?.cancel()
         pollingTask = nil
+        startupNotificationTask?.cancel()
+        startupNotificationTask = nil
         workerTask?.cancel()
         workerTask = nil
         queuedJobs.removeAll()
@@ -119,6 +128,34 @@ actor TelegramBotService {
         pairingSession = nil
         await emitQueueStatus()
         logger.log("Bot parado.")
+    }
+
+    private func sendStartupNotifications(
+        using api: TelegramAPI,
+        configuration: AppConfiguration
+    ) async {
+        let recipients = BotStartupNotification.recipientIDs(in: configuration)
+        var delivered = 0
+
+        for chatID in recipients {
+            guard !Task.isCancelled else { return }
+            do {
+                try await api.sendMessage(
+                    chatID: chatID,
+                    text: BotStartupNotification.message
+                )
+                delivered += 1
+            } catch {
+                logger.log(
+                    "Falha ao avisar usuário autorizado \(chatID): \(error.localizedDescription)"
+                )
+            }
+        }
+
+        guard !Task.isCancelled else { return }
+        logger.log(
+            "Aviso de disponibilidade enviado a \(delivered) de \(recipients.count) usuários autorizados."
+        )
     }
 
     func enablePairing(for seconds: TimeInterval = 60) -> String {

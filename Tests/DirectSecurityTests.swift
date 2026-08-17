@@ -64,10 +64,34 @@ enum DirectSecurityTests {
             "pairing command must accept the exact code"
         )
         try expect(
+            PairingCode.matches(messageText: "/start parear_12345678", code: "12345678"),
+            "pairing deep link must accept the exact start payload"
+        )
+        try expect(
             !PairingCode.matches(messageText: "oi", code: "12345678")
                 && !PairingCode.matches(messageText: "/parear 87654321", code: "12345678")
-                && !PairingCode.matches(messageText: "/parear 12345678 agora", code: "12345678"),
-            "pairing command must reject ordinary messages, wrong codes, and extra arguments"
+                && !PairingCode.matches(messageText: "/parear 12345678 agora", code: "12345678")
+                && !PairingCode.matches(messageText: "/start parear_87654321", code: "12345678"),
+            "pairing must reject ordinary messages, wrong codes, and extra arguments"
+        )
+        try expect(
+            PairingDeepLink.makeURL(
+                botUsername: "@atlas_bot",
+                code: "12345678"
+            )?.absoluteString == "https://t.me/atlas_bot?start=parear_12345678",
+            "pairing deep link must target the bot with the exact code"
+        )
+        let notificationConfiguration = AppConfiguration(users: [
+            AuthorizedUser(displayName: "Um", telegramUserID: "123"),
+            AuthorizedUser(displayName: "Duplicado", telegramUserID: "123"),
+            AuthorizedUser(displayName: "Pendente", telegramUserID: ""),
+            AuthorizedUser(displayName: "Zero", telegramUserID: "0"),
+            AuthorizedUser(displayName: "Negativo", telegramUserID: "-10"),
+            AuthorizedUser(displayName: "Dois", telegramUserID: "456")
+        ])
+        try expect(
+            BotStartupNotification.recipientIDs(in: notificationConfiguration) == [123, 456],
+            "startup notification must target unique valid authorized IDs"
         )
     }
 

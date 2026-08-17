@@ -30,7 +30,7 @@ O aplicativo usa long polling. Ele não abre portas no Mac e não precisa de dom
 ## 3. Cadastrar seu usuário sem expor o ID
 
 1. Clique em **Gerar código de pareamento** no Mac.
-2. No celular, abra a conversa privada com o bot e envie `/parear CODIGO`, usando os 8 dígitos exibidos no aplicativo.
+2. No celular, escaneie o QR code exibido, abra a conversa privada no Telegram e toque em **Start**. Como alternativa, envie `/parear CODIGO`, usando os 8 dígitos exibidos no aplicativo.
 3. O aplicativo adicionará o seu `user_id` numérico somente se o código estiver correto e ainda dentro dos 60 segundos.
 4. O bot confirmará o pareamento.
 5. Repita o processo presencialmente para cada pessoa que você queira autorizar.
@@ -61,6 +61,7 @@ As permissões são independentes por usuário. Duas pessoas podem enxergar past
 
 - Ative **Abrir no login** para o macOS abrir o aplicativo ao iniciar sua sessão.
 - Ative **Iniciar bot ao abrir** para conectar automaticamente quando o token já estiver no Keychain.
+- Sempre que concluir uma conexão, o bot envia **Estou no ar** para cada usuário autorizado com ID válido.
 - O Mac precisa estar ligado, conectado à internet e com a sessão iniciada.
 
 ## Revogar acesso

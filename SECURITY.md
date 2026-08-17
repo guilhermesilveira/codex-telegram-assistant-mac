@@ -12,7 +12,7 @@ O aplicativo trata como não confiáveis:
 ## Controles implementados
 
 1. **Autorização antes do conteúdo:** `chat.type` deve ser `private` e `from.id` deve constar na configuração. A checagem acontece antes de baixar anexos ou invocar o Codex.
-2. **Pareamento deliberado:** um desconhecido só pode ser cadastrado ao enviar o código temporário de 8 dígitos exibido no Mac durante a janela de 60 segundos.
+2. **Pareamento deliberado:** um desconhecido só pode ser cadastrado ao enviar o código temporário de 8 dígitos exibido no Mac durante a janela de 60 segundos, digitado manualmente ou recebido no payload exato do deep link mostrado como QR code.
 3. **Segredo separado:** o token do Telegram fica no Keychain. O ambiente entregue ao Codex contém apenas variáveis não secretas explicitamente permitidas.
 4. **Codex isolado:** a aplicação usa um `CODEX_HOME` próprio e uma configuração gerada. Ela não herda o `sandbox_mode`, plugins, MCPs ou regras do Codex pessoal do usuário.
 5. **Negação por padrão:** o perfil define `:root = deny`, reabre apenas `:minimal`, a pasta temporária da execução e os caminhos concedidos ao usuário.
@@ -26,6 +26,7 @@ O aplicativo trata como não confiáveis:
 13. **Calendar delimitado pelo Google:** a service account não possui papéis IAM no projeto. Ela só alcança calendários compartilhados explicitamente, e o aplicativo ainda aplica uma lista de acesso por `user_id` do Telegram.
 14. **Escrita confirmada:** criar ou apagar um evento exige um código temporário vinculado ao usuário e ao chat, válido por dez minutos e consumido uma única vez.
 15. **Chave fora do agente:** a chave JSON fica em `Credentials/` com modo `0600`, fora do Git e nunca é incluída nas permissões de arquivo entregues ao Codex.
+16. **Aviso de disponibilidade restrito:** a mensagem automática de inicialização é enviada somente aos IDs numéricos positivos presentes na lista local de usuários autorizados; IDs pendentes, inválidos e duplicados são ignorados.
 
 ## Limitações importantes
 

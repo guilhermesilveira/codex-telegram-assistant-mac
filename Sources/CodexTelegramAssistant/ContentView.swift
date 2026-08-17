@@ -224,10 +224,40 @@ struct ContentView: View {
                 .disabled(!controller.botStatus.isRunning || controller.isPairing)
                 Text(controller.pairingCode.isEmpty
                      ? "O usuário envia o código em uma conversa privada."
-                     : "No Telegram, envie /parear \(controller.pairingCode).")
+                     : "Escaneie o QR ou envie /parear \(controller.pairingCode).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
+            }
+
+            if let pairingURL = controller.pairingURL,
+               let qrCode = PairingQRCode.image(for: pairingURL) {
+                Divider()
+
+                HStack(alignment: .top, spacing: AssistantDesignSystem.Spacing.section) {
+                    Image(nsImage: qrCode)
+                        .interpolation(.none)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 168, height: 168)
+                        .padding(12)
+                        .background(Color.white)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityLabel("QR code para parear com o bot no Telegram")
+
+                    VStack(alignment: .leading, spacing: AssistantDesignSystem.Spacing.compact) {
+                        Text("Parear pelo celular")
+                            .font(.headline)
+                        Text("Escaneie o QR code, abra a conversa privada no Telegram e toque em Start. O código expira em 60 segundos.")
+                            .foregroundStyle(.secondary)
+                        Link("Abrir no Telegram", destination: pairingURL)
+                        Text("Alternativa: /parear \(controller.pairingCode)")
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                    .frame(maxWidth: 420, alignment: .leading)
+                }
             }
         }
     }

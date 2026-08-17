@@ -82,6 +82,12 @@ final class AppController: ObservableObject {
         return "\(executable) — \(auth)"
     }
 
+    var pairingURL: URL? {
+        guard !pairingCode.isEmpty,
+              case .running(let username) = botStatus else { return nil }
+        return PairingDeepLink.makeURL(botUsername: username, code: pairingCode)
+    }
+
     func initializeIfNeeded() {
         guard !didInitialize else { return }
         didInitialize = true
@@ -193,7 +199,7 @@ final class AppController: ObservableObject {
             let code = await service.enablePairing(for: 60)
             guard self.isPairing else { return }
             self.pairingCode = code
-            self.activity = "No Telegram, envie /parear \(code) ao bot em até 60 segundos."
+            self.activity = "Escaneie o QR ou envie /parear \(code) ao bot em até 60 segundos."
         }
         pairingResetTask?.cancel()
         pairingResetTask = Task { [weak self] in
