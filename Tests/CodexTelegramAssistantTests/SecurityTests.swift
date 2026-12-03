@@ -158,4 +158,68 @@ struct SecurityTests {
         #expect(NewSessionCommand.matches("NOVA SESSÃO"))
         #expect(NewSessionCommand.matches("/nova_sessao"))
     }
+
+    @Test
+    func testCodexExecutableDiscoveryPrefersValidConfiguredFallsBackToDefaultsAndPath() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("codex-discovery-\(UUID().uuidString)", isDirectory: true)
+        let customDir = root.appendingPathComponent("custom", isDirectory: true)
+        let bundleDir = root.appendingPathComponent("bundle", isDirectory: true)
+        let pathDir = root.appendingPathComponent("path-bin", isDirectory: true)
+        for directory in [customDir, bundleDir, pathDir] {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        defer { try? fileManager.removeItem(at: root) }
+
+        func makeExecutable(at url: URL) throws {
+            try Data("#!/bin/sh\nexit 0\n".utf8).write(to: url)
+            try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+
+        let customBin = customDir.appendingPathComponent("codex")
+        let bundleBin = bundleDir.appendingPathComponent("codex")
+        let pathBin = pathDir.appendingPathComponent("codex")
+        try makeExecutable(at: customBin)
+        try makeExecutable(at: bundleBin)
+        try makeExecutable(at: pathBin)
+
+        #expect(
+            CodexRunner.discoverExecutable(
+                configuredPath: customBin.path,
+                environment: ["PATH": pathDir.path],
+                defaultCandidates: [bundleBin.path],
+                fileManager: fileManager
+            ) == customBin.path
+        )
+        #expect(
+            CodexRunner.discoverExecutable(
+                configuredPath: root.appendingPathComponent("missing/codex").path,
+                environment: ["PATH": pathDir.path],
+                defaultCandidates: [bundleBin.path],
+                fileManager: fileManager
+            ) == bundleBin.path
+        )
+        #expect(
+            CodexRunner.discoverExecutable(
+                configuredPath: "",
+                environment: ["PATH": pathDir.path],
+                defaultCandidates: [root.appendingPathComponent("absent/codex").path],
+                fileManager: fileManager
+            ) == pathBin.path
+        )
+        #expect(
+            CodexRunner.discoverExecutable(
+                configuredPath: customDir.path,
+                environment: [:],
+                defaultCandidates: [],
+                fileManager: fileManager
+            ) == nil
+        )
+        #expect(
+            CodexRunner.defaultExecutableCandidates.contains(
+                "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+            )
+        )
+    }
 }

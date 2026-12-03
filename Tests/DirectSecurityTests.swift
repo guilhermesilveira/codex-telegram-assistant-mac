@@ -18,7 +18,8 @@ enum DirectSecurityTests {
         try testLegacyUserConfigurationDefaultsCalendarGrants()
         try testCalendarIntentParsing()
         try testHelpExplainsCalendarSetup()
-        print("14 security and behavior checks passed")
+        try testCodexExecutableDiscovery()
+        print("15 security and behavior checks passed")
     }
 
     private static func testAuthorization() throws {
@@ -353,6 +354,52 @@ enum DirectSecurityTests {
                 && !$0.description.isEmpty
                 && $0.description.count <= 256
         }, "Telegram menu commands must satisfy Bot API constraints")
+    }
+
+    private static func testCodexExecutableDiscovery() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("codex-direct-discovery-\(UUID().uuidString)", isDirectory: true)
+        let bundleDir = root.appendingPathComponent("bundle", isDirectory: true)
+        let pathDir = root.appendingPathComponent("path-bin", isDirectory: true)
+        try fileManager.createDirectory(at: bundleDir, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: pathDir, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let bundleBin = bundleDir.appendingPathComponent("codex")
+        let pathBin = pathDir.appendingPathComponent("codex")
+        for url in [bundleBin, pathBin] {
+            try Data("#!/bin/sh\nexit 0\n".utf8).write(to: url)
+            try fileManager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        }
+
+        try expect(
+            CodexRunner.discoverExecutable(
+                configuredPath: "/nonexistent/codex",
+                environment: ["PATH": pathDir.path],
+                defaultCandidates: [bundleBin.path],
+                fileManager: fileManager
+            ) == bundleBin.path,
+            "stale configured executable path must fall back to discovered binary"
+        )
+        try expect(
+            CodexRunner.discoverExecutable(
+                configuredPath: "",
+                environment: ["PATH": pathDir.path],
+                defaultCandidates: [],
+                fileManager: fileManager
+            ) == pathBin.path,
+            "Codex discovery must fall back to PATH"
+        )
+        try expect(
+            CodexRunner.discoverExecutable(
+                configuredPath: bundleDir.path,
+                environment: [:],
+                defaultCandidates: [],
+                fileManager: fileManager
+            ) == nil,
+            "directories must never be treated as Codex executables"
+        )
     }
 
     private static func expect(

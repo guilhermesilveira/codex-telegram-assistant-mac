@@ -139,14 +139,42 @@ final class CodexRunner {
         self.fileManager = fileManager
     }
 
+    static let defaultExecutableCandidates = [
+        "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+        "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
+        "/Applications/ChatGPT.app/Contents/Resources/codex",
+        "/Applications/Codex.app/Contents/Resources/codex",
+        "/opt/homebrew/bin/codex",
+        "/usr/local/bin/codex"
+    ]
+
     func discoverExecutable(configuredPath: String) -> String? {
-        let candidates = [
-            configuredPath,
-            "/Applications/ChatGPT.app/Contents/Resources/codex",
-            "/opt/homebrew/bin/codex",
-            "/usr/local/bin/codex"
-        ].filter { !$0.isEmpty }
-        return candidates.first { fileManager.isExecutableFile(atPath: $0) }
+        Self.discoverExecutable(
+            configuredPath: configuredPath,
+            fileManager: fileManager
+        )
+    }
+
+    static func discoverExecutable(
+        configuredPath: String,
+        environment: [String: String] = ProcessInfo.processInfo.environment,
+        defaultCandidates: [String] = defaultExecutableCandidates,
+        fileManager: FileManager = .default
+    ) -> String? {
+        let trimmedConfigured = configuredPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pathCandidates = (environment["PATH"] ?? "")
+            .split(separator: ":")
+            .map { URL(fileURLWithPath: String($0)).appendingPathComponent("codex").path }
+        let candidates = ([trimmedConfigured] + defaultCandidates + pathCandidates)
+            .filter { !$0.isEmpty }
+        var seen: Set<String> = []
+        return candidates.first { candidate in
+            guard seen.insert(candidate).inserted else { return false }
+            var isDirectory: ObjCBool = false
+            return fileManager.fileExists(atPath: candidate, isDirectory: &isDirectory)
+                && !isDirectory.boolValue
+                && fileManager.isExecutableFile(atPath: candidate)
+        }
     }
 
     func verifyAuthentication() -> Bool {

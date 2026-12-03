@@ -33,11 +33,10 @@ enum PermissionEnforcementProbe {
         )
         try Data(config.utf8).write(to: codexHome.appendingPathComponent("config.toml"))
 
-        let codex = [
-            "/Applications/ChatGPT.app/Contents/Resources/codex",
-            "/opt/homebrew/bin/codex",
-            "/usr/local/bin/codex"
-        ].first { fileManager.isExecutableFile(atPath: $0) }
+        let codex = CodexRunner.discoverExecutable(
+            configuredPath: "",
+            fileManager: fileManager
+        )
         guard let codex else {
             print("OS sandbox probe skipped: Codex CLI not found")
             return

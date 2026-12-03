@@ -67,8 +67,9 @@ final class AppController: ObservableObject {
         isInitializing = false
         logger.log("Aplicativo aberto.")
 
-        if configuration.codexExecutablePath.isEmpty,
-           let detected = runner.discoverExecutable(configuredPath: "") {
+        if let detected = runner.discoverExecutable(
+            configuredPath: configuration.codexExecutablePath
+        ), detected != configuration.codexExecutablePath {
             configuration.codexExecutablePath = detected
         }
     }
