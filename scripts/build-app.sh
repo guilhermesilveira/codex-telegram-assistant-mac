@@ -12,6 +12,7 @@ if [[ "$build_config" == "release" ]]; then
   optimization=(-O -whole-module-optimization)
 fi
 swiftc \
+  -target "$(uname -m)-apple-macosx14.0" \
   -swift-version 5 \
   -parse-as-library \
   -module-name CodexTelegramAssistant \
